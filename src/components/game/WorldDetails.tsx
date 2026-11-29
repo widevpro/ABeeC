@@ -278,3 +278,302 @@ export function InteractiveBush({
     </group>
   );
 }
+
+/**
+ * Stylized low-poly toy mountain peak with an animated cascading waterfall
+ * and foaming splash pool along the valley borders.
+ */
+export function ToyMountainWaterfall({
+  position,
+  rotationY = 0,
+  scale = 1,
+}: {
+  position: Vec3Tuple;
+  rotationY?: number;
+  scale?: number;
+}) {
+  const rootRef = useRef<THREE.Group>(null);
+  const streamMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const cascade1Ref = useRef<THREE.Mesh>(null);
+  const cascade2Ref = useRef<THREE.Mesh>(null);
+  const mistRef = useRef<THREE.Mesh>(null);
+  const foamRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    const phase = position[0] * 0.35 + position[2] * 0.25;
+    if (rootRef.current) {
+      rootRef.current.position.y = position[1] + Math.sin(t * 1.15 + phase) * 0.032;
+      rootRef.current.rotation.z = Math.sin(t * 0.8 + phase) * 0.01;
+    }
+    if (streamMatRef.current) {
+      streamMatRef.current.emissiveIntensity = 0.2 + Math.sin(t * 3.6 + phase) * 0.08;
+    }
+    if (cascade1Ref.current) {
+      const f1 = (t * 1.45 + phase) % 1;
+      const frac = f1 < 0 ? f1 + 1 : f1;
+      cascade1Ref.current.position.y = 1.22 - frac * 0.72;
+      cascade1Ref.current.position.z = 0.62 + frac * 0.22;
+      cascade1Ref.current.scale.setScalar(0.82 + Math.sin(frac * Math.PI) * 0.3);
+    }
+    if (cascade2Ref.current) {
+      const f2 = (t * 1.45 + 0.5 + phase) % 1;
+      const frac = f2 < 0 ? f2 + 1 : f2;
+      cascade2Ref.current.position.y = 1.22 - frac * 0.72;
+      cascade2Ref.current.position.z = 0.62 + frac * 0.22;
+      cascade2Ref.current.scale.setScalar(0.82 + Math.sin(frac * Math.PI) * 0.3);
+    }
+    if (mistRef.current) {
+      const m = (t * 1.1 + phase) % 1;
+      const frac = m < 0 ? m + 1 : m;
+      mistRef.current.position.y = 0.22 + frac * 0.32;
+      mistRef.current.scale.setScalar(0.75 + frac * 0.55);
+      const mat = mistRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = (1 - frac) * 0.55;
+    }
+    if (foamRef.current) {
+      const s = 0.92 + Math.sin(t * 4.2 + phase) * 0.14;
+      foamRef.current.scale.set(s, s, 1);
+    }
+  });
+
+  return (
+    <group ref={rootRef} position={position} rotation={[0, rotationY, 0]} scale={scale}>
+      {/* Main chunky mountain peak */}
+      <mesh position={[0, 1.05, -0.25]} castShadow receiveShadow>
+        <coneGeometry args={[1.45, 2.25, 7]} />
+        <meshStandardMaterial color="#64748b" roughness={0.86} flatShading />
+      </mesh>
+      {/* Snow cap */}
+      <mesh position={[0, 1.82, -0.25]} castShadow>
+        <coneGeometry args={[0.56, 0.78, 7]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.75} flatShading />
+      </mesh>
+      {/* Secondary grassy foothill */}
+      <mesh position={[-0.95, 0.62, 0.1]} castShadow receiveShadow>
+        <coneGeometry args={[0.92, 1.32, 7]} />
+        <meshStandardMaterial color="#65a30d" roughness={0.85} flatShading />
+      </mesh>
+      {/* Waterfall channel */}
+      <mesh position={[0.12, 0.86, 0.52]} rotation={[0.38, 0, 0]}>
+        <boxGeometry args={[0.42, 1.55, 0.14]} />
+        <meshStandardMaterial
+          ref={streamMatRef}
+          color="#38bdf8"
+          emissive="#0284c7"
+          emissiveIntensity={0.22}
+          roughness={0.2}
+        />
+      </mesh>
+      {/* Animated falling water droplets/ribbons */}
+      <mesh ref={cascade1Ref} position={[0.12, 1.0, 0.68]}>
+        <sphereGeometry args={[0.13, 8, 8]} />
+        <meshStandardMaterial color="#e0f2fe" roughness={0.2} />
+      </mesh>
+      <mesh ref={cascade2Ref} position={[0.12, 0.75, 0.74]}>
+        <sphereGeometry args={[0.11, 8, 8]} />
+        <meshStandardMaterial color="#bae6fd" roughness={0.2} />
+      </mesh>
+      {/* Rising waterfall mist puff */}
+      <mesh ref={mistRef} position={[0.12, 0.28, 0.9]}>
+        <sphereGeometry args={[0.2, 8, 8]} />
+        <meshBasicMaterial color="#e0f2fe" transparent opacity={0.45} depthWrite={false} />
+      </mesh>
+      {/* Splash pool */}
+      <mesh position={[0.12, 0.08, 0.92]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.68, 18]} />
+        <meshStandardMaterial
+          color="#38bdf8"
+          emissive="#0284c7"
+          emissiveIntensity={0.18}
+          roughness={0.22}
+        />
+      </mesh>
+      <mesh ref={foamRef} position={[0.12, 0.1, 0.92]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.3, 0.45, 18]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.75} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Glossy meadow puddle with gentle animated water ripples.
+ */
+export function AnimatedPuddle({
+  position,
+  scale = 1,
+  onTapProp,
+}: {
+  position: Vec3Tuple;
+  scale?: number;
+  onTapProp?: (worldPos: Vec3Tuple) => void;
+}) {
+  const ringRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (!ringRef.current) return;
+    const t = (clock.getElapsedTime() * 0.65 + position[2]) % 1;
+    const s = 0.4 + t * 0.65;
+    ringRef.current.scale.set(s, s, 1);
+    const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+    mat.opacity = (1 - t) * 0.62;
+  });
+
+  return (
+    <group
+      position={position}
+      scale={scale}
+      onPointerDown={
+        onTapProp
+          ? (e) => {
+              e.stopPropagation();
+              onTapProp([position[0], position[1] + 0.25, position[2]]);
+            }
+          : undefined
+      }
+    >
+      <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.25, 0.9, 1]}>
+        <circleGeometry args={[0.48, 20]} />
+        <meshStandardMaterial
+          color="#7dd3fc"
+          emissive="#0284c7"
+          emissiveIntensity={0.12}
+          roughness={0.15}
+          metalness={0.08}
+        />
+      </mesh>
+      <mesh ref={ringRef} position={[0, 0.024, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.34, 0.41, 20]} />
+        <meshBasicMaterial color="#e0f2fe" transparent opacity={0.5} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Cheerful animated toy critter (hopping bunny or fluttering butterfly)
+ * bringing passive life to each unlocked meadow.
+ */
+export function AnimatedMeadowCritter({
+  kind,
+  position,
+  color = '#fb7185',
+  onTapProp,
+}: {
+  kind: 'bunny' | 'butterfly';
+  position: Vec3Tuple;
+  color?: string;
+  onTapProp?: (worldPos: Vec3Tuple) => void;
+}) {
+  const rootRef = useRef<THREE.Group>(null);
+  const wingLRef = useRef<THREE.Mesh>(null);
+  const wingRRef = useRef<THREE.Mesh>(null);
+  const exciteRef = useRef(0);
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime();
+    if (exciteRef.current > 0) {
+      exciteRef.current = Math.max(0, exciteRef.current - delta * 1.5);
+    }
+    if (!rootRef.current) return;
+
+    if (kind === 'butterfly') {
+      const a = t * 1.2 + position[2];
+      rootRef.current.position.set(
+        position[0] + Math.cos(a) * 0.48,
+        position[1] + 0.55 + Math.sin(t * 3.4) * 0.14 + exciteRef.current * 0.35,
+        position[2] + Math.sin(a * 0.9) * 0.42,
+      );
+      rootRef.current.rotation.y = -a + Math.PI / 2;
+      const flap = Math.sin(t * (14 + exciteRef.current * 10)) * 0.65;
+      if (wingLRef.current) wingLRef.current.rotation.z = flap;
+      if (wingRRef.current) wingRRef.current.rotation.z = -flap;
+    } else {
+      const hopPhase = (t * 1.15 + position[0]) % 1;
+      const hopArc = hopPhase < 0.45 ? Math.sin((hopPhase / 0.45) * Math.PI) * 0.22 : 0;
+      const exciteBoost = Math.sin(exciteRef.current * Math.PI * 2) * 0.18;
+      rootRef.current.position.set(
+        position[0],
+        position[1] + hopArc + Math.max(0, exciteBoost),
+        position[2],
+      );
+      rootRef.current.rotation.y = Math.sin(t * 0.9 + position[2]) * 0.35;
+    }
+  });
+
+  if (kind === 'butterfly') {
+    return (
+      <group
+        ref={rootRef}
+        position={position}
+        onPointerDown={
+          onTapProp
+            ? (e) => {
+                e.stopPropagation();
+                exciteRef.current = 1;
+                onTapProp([position[0], position[1] + 0.6, position[2]]);
+              }
+            : undefined
+        }
+      >
+        <mesh castShadow>
+          <capsuleGeometry args={[0.03, 0.12, 4, 8]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.6} />
+        </mesh>
+        <mesh ref={wingLRef} position={[-0.1, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
+          <circleGeometry args={[0.13, 10]} />
+          <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.4} />
+        </mesh>
+        <mesh ref={wingRRef} position={[0.1, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
+          <circleGeometry args={[0.13, 10]} />
+          <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.4} />
+        </mesh>
+      </group>
+    );
+  }
+
+  return (
+    <group
+      ref={rootRef}
+      position={position}
+      onPointerDown={
+        onTapProp
+          ? (e) => {
+              e.stopPropagation();
+              exciteRef.current = 1;
+              onTapProp([position[0], position[1] + 0.4, position[2]]);
+            }
+          : undefined
+      }
+    >
+      <mesh position={[0, 0.14, 0]} scale={[1, 1.05, 1.2]} castShadow>
+        <sphereGeometry args={[0.14, 12, 10]} />
+        <meshStandardMaterial color={color} roughness={0.58} />
+      </mesh>
+      <mesh position={[0, 0.28, 0.1]} castShadow>
+        <sphereGeometry args={[0.105, 12, 10]} />
+        <meshStandardMaterial color={color} roughness={0.55} />
+      </mesh>
+      {[-0.045, 0.045].map((x, i) => (
+        <mesh
+          key={`ear-${i}`}
+          position={[x, 0.42, 0.08]}
+          rotation={[0.1, 0, x < 0 ? 0.15 : -0.15]}
+          castShadow
+        >
+          <capsuleGeometry args={[0.026, 0.11, 4, 8]} />
+          <meshStandardMaterial color={color} roughness={0.58} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.12, -0.14]} castShadow>
+        <sphereGeometry args={[0.05, 8, 8]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 0.2, 0]}>
+        <sphereGeometry args={[0.45, 8, 8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}

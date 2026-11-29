@@ -16,17 +16,75 @@ export interface UnlockedZones {
   zoneD: boolean;
 }
 
+export const HEX_RADIUS = 0.72;
 const SQRT3 = Math.sqrt(3);
 
 export function axialToWorld(
   q: number,
   r: number,
-  hexSize: number,
+  hexSize: number = HEX_RADIUS,
   origin: [number, number, number] = [0, 0.36, 0],
 ): Vec3Tuple {
   const x = origin[0] + hexSize * SQRT3 * (q + r / 2);
   const z = origin[2] + hexSize * 1.5 * r;
   return [x, origin[1], z];
+}
+
+export function worldToNearestHex(
+  wx: number,
+  wz: number,
+  hexSize: number = HEX_RADIUS,
+  origin: [number, number, number] = [0, 0.36, 0],
+): { q: number; r: number; center: Vec3Tuple } {
+  const dx = wx - origin[0];
+  const dz = wz - origin[2];
+  const fq = ((SQRT3 / 3) * dx - (1 / 3) * dz) / hexSize;
+  const fr = ((2 / 3) * dz) / hexSize;
+  const fs = -fq - fr;
+
+  let rq = Math.round(fq);
+  let rr = Math.round(fr);
+  const rs = Math.round(fs);
+
+  const qDiff = Math.abs(rq - fq);
+  const rDiff = Math.abs(rr - fr);
+  const sDiff = Math.abs(rs - fs);
+
+  if (qDiff > rDiff && qDiff > sDiff) {
+    rq = -rr - rs;
+  } else if (rDiff > sDiff) {
+    rr = -rq - rs;
+  }
+
+  return {
+    q: rq,
+    r: rr,
+    center: axialToWorld(rq, rr, hexSize, origin),
+  };
+}
+
+const AXIAL_DIRECTIONS: Array<[number, number]> = [
+  [1, 0],
+  [1, -1],
+  [0, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, 1],
+];
+
+export function getHexRingCenters(
+  center: Vec3Tuple,
+  hexSize: number = 0.62,
+): Vec3Tuple[] {
+  const spacing = hexSize * SQRT3;
+  return AXIAL_DIRECTIONS.map((_, i) => {
+    const angle = (Math.PI / 3) * i;
+    return [
+      center[0] + Math.cos(angle) * spacing,
+      center[1],
+      center[2] + Math.sin(angle) * spacing,
+    ];
+  });
 }
 
 export function generateMeadowHexCenters(

@@ -28,6 +28,7 @@ interface GameSceneProps {
   stageVisitRequest: StageVisitRequest | null;
   stageContinueRequest: StageContinueRequest | null;
   cancelMissionRequest: { nonce: number } | null;
+  exitMissionRequest: { nonce: number } | null;
   completedStage: StageId | null;
   completedStages: Record<StageId, boolean>;
   activeBotDialogOpen: boolean;
@@ -70,6 +71,7 @@ export function GameScene({
   stageVisitRequest,
   stageContinueRequest,
   cancelMissionRequest,
+  exitMissionRequest,
   completedStage,
   completedStages,
   activeBotDialogOpen,
@@ -212,6 +214,7 @@ export function GameScene({
           stageVisitRequest={stageVisitRequest}
           stageContinueRequest={stageContinueRequest}
           cancelMissionRequest={cancelMissionRequest}
+          exitMissionRequest={exitMissionRequest}
           completedStage={completedStage}
           completedStages={completedStages}
           activeBotDialogOpen={activeBotDialogOpen}

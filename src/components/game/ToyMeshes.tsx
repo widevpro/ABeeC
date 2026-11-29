@@ -3,8 +3,21 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getProceduralTextures } from '../../game/textures';
 import type { ObstacleKind, RaftPieceKind, Vec3Tuple } from '../../game/types';
-import { generateMeadowHexCenters, type HexCell } from '../../game/hexGrid';
-import { FishLake, InteractiveBush, MeadowStream } from './WorldDetails';
+import {
+  HEX_RADIUS,
+  generateMeadowHexCenters,
+  getHexRingCenters,
+  worldToNearestHex,
+} from '../../game/hexGrid';
+import type { BotId } from '../../game/WorldDirector';
+import {
+  AnimatedMeadowCritter,
+  AnimatedPuddle,
+  FishLake,
+  InteractiveBush,
+  MeadowStream,
+  ToyMountainWaterfall,
+} from './WorldDetails';
 
 function useToyTextures() {
   const { gl } = useThree();
@@ -1167,20 +1180,39 @@ function BackdropTree({
   foliageColor?: string;
 }) {
   const tex = useToyTextures();
+  const rootRef = useRef<THREE.Group>(null);
+  const canopyRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    const phase = position[0] * 0.4 + position[2] * 0.35;
+    if (rootRef.current) {
+      rootRef.current.position.y = position[1] + Math.sin(t * 1.45 + phase) * 0.038;
+    }
+    if (canopyRef.current) {
+      canopyRef.current.rotation.z = Math.sin(t * 1.65 + phase) * 0.045;
+      canopyRef.current.rotation.x = Math.cos(t * 1.2 + phase) * 0.025;
+      const breath = 1 + Math.sin(t * 1.8 + phase) * 0.022;
+      canopyRef.current.scale.set(breath, 1 + (breath - 1) * 0.6, breath);
+    }
+  });
+
   return (
-    <group position={position} scale={scale}>
+    <group ref={rootRef} position={position} scale={scale}>
       <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.12, 0.18, 0.85, 10]} />
         <meshStandardMaterial map={tex.oakWood} roughness={0.85} />
       </mesh>
-      <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
-        <sphereGeometry args={[0.54, 14, 12]} />
-        <meshStandardMaterial color={foliageColor} roughness={0.78} />
-      </mesh>
-      <mesh position={[0.2, 1.35, 0.1]} castShadow>
-        <sphereGeometry args={[0.36, 12, 10]} />
-        <meshStandardMaterial color={foliageColor} roughness={0.75} />
-      </mesh>
+      <group ref={canopyRef}>
+        <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
+          <sphereGeometry args={[0.54, 14, 12]} />
+          <meshStandardMaterial color={foliageColor} roughness={0.78} />
+        </mesh>
+        <mesh position={[0.2, 1.35, 0.1]} castShadow>
+          <sphereGeometry args={[0.36, 12, 10]} />
+          <meshStandardMaterial color={foliageColor} roughness={0.75} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -1205,6 +1237,7 @@ export function EnvironmentWorld({
   const tex = useToyTextures();
   const pinwheelRef = useRef<THREE.Group>(null);
   const waterMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const hillsRef = useRef<THREE.Group>(null);
 
   // Continuous organic continent shape north of the pond (z = -5.85 to -34.5)
   const { valleySandGeo, valleyGrassGeo } = useMemo(() => {
@@ -1258,6 +1291,9 @@ export function EnvironmentWorld({
     if (pinwheelRef.current) {
       const spinSpeed = celebrating ? 8.0 : 2.1;
       pinwheelRef.current.rotation.z -= delta * spinSpeed;
+    }
+    if (hillsRef.current) {
+      hillsRef.current.position.y = Math.sin(t * 0.85) * 0.045;
     }
   });
 
@@ -1558,6 +1594,26 @@ export function EnvironmentWorld({
         <InteractiveBush position={[-3.95, 0.33, -36.5]} berryColor="#38bdf8" onTapProp={onTapProp} />
         <InteractiveBush position={[3.85, 0.33, -41.5]} berryColor="#fb7185" onTapProp={onTapProp} />
 
+        {/* --- ANIMATED MOUNTAIN WATERFALLS FRAMING THE VALLEY --- */}
+        <ToyMountainWaterfall position={[-5.95, 0.22, -11.35]} rotationY={0.58} scale={0.96} />
+        <ToyMountainWaterfall position={[5.95, 0.22, -18.55]} rotationY={-0.58} scale={0.98} />
+        <ToyMountainWaterfall position={[-5.95, 0.22, -26.85]} rotationY={0.58} scale={1.0} />
+        <ToyMountainWaterfall position={[5.95, 0.22, -35.6]} rotationY={-0.58} scale={0.98} />
+
+        {/* --- ANIMATED GLOSSY PUDDLES --- */}
+        <AnimatedPuddle position={[2.85, 0.34, -10.35]} scale={0.95} onTapProp={onTapProp} />
+        <AnimatedPuddle position={[-2.9, 0.34, -19.25]} scale={0.92} onTapProp={onTapProp} />
+        <AnimatedPuddle position={[2.9, 0.34, -27.25]} scale={0.96} onTapProp={onTapProp} />
+        <AnimatedPuddle position={[-2.95, 0.34, -36.1]} scale={0.92} onTapProp={onTapProp} />
+
+        {/* --- ANIMATED MEADOW CRITTERS (BUNNIES & BUTTERFLIES) --- */}
+        <AnimatedMeadowCritter kind="butterfly" position={[-2.2, 0.4, -7.2]} color="#fb7185" onTapProp={onTapProp} />
+        <AnimatedMeadowCritter kind="bunny" position={[-3.35, 0.34, -13.6]} color="#fef3c7" onTapProp={onTapProp} />
+        <AnimatedMeadowCritter kind="butterfly" position={[2.4, 0.4, -18.2]} color="#facc15" onTapProp={onTapProp} />
+        <AnimatedMeadowCritter kind="bunny" position={[3.2, 0.34, -21.9]} color="#fde68a" onTapProp={onTapProp} />
+        <AnimatedMeadowCritter kind="butterfly" position={[-2.5, 0.4, -27.5]} color="#38bdf8" onTapProp={onTapProp} />
+        <AnimatedMeadowCritter kind="bunny" position={[-3.35, 0.34, -38.6]} color="#f8fafc" onTapProp={onTapProp} />
+
         {/* --- FRAMING VALLEY TREES --- */}
         <BackdropTree position={[-5.75, 0.25, -7.8]} scale={1.05} foliageColor="#65a30d" />
         <BackdropTree position={[5.75, 0.25, -7.4]} scale={1.1} foliageColor="#84cc16" />
@@ -1572,7 +1628,7 @@ export function EnvironmentWorld({
       </group>
 
       {/* Distant muted horizon hills */}
-      <group>
+      <group ref={hillsRef}>
         <mesh position={[-9.5, 0.3, -46.5]} scale={[1.8, 0.5, 1.0]}>
           <sphereGeometry args={[4.5, 16, 10]} />
           <meshStandardMaterial color="#84cc16" roughness={0.92} />
@@ -1586,28 +1642,56 @@ export function EnvironmentWorld({
   );
 }
 
+export interface HelperRingMarker {
+  id: BotId;
+  pos: Vec3Tuple;
+  hasMission: boolean;
+  onEnter: () => void;
+}
+
+export interface MainQuestAreaMarker {
+  pos: Vec3Tuple;
+  onEnter: () => void;
+}
+
 /**
- * Civilization IV-style subtle hexagonal grid board overlay across the entire continuous
- * Alphabet Valley + tappable stepping-stone hex pads across all unlocked zones.
+ * Hexagonal world overlay:
+ * - Full grid lines remain hidden by default and only appear in edit/debug mode.
+ * - During movement, only the current and next directional hex cells gently light up.
+ * - Unlocked helper avatars sit on a dark-teal hex ringed by 6 yellow interaction hex cells.
+ * - The active Main Quest Area renders a glowing teal hex cluster; repaired zones show a warm golden meadow glow.
  */
 export function HexGridBoard({
-  activeCells,
-  currentCellId,
+  showEditGrid,
   enabled,
-  onSelectCell,
+  pipPosRef,
+  moveDirRef,
+  activeHelpers,
+  activeQuestArea,
+  repairedZones,
 }: {
-  activeCells: HexCell[];
-  currentCellId: string | null;
+  showEditGrid: boolean;
   enabled: boolean;
-  onSelectCell: (cell: HexCell) => void;
+  pipPosRef: React.MutableRefObject<Vec3Tuple>;
+  moveDirRef: React.MutableRefObject<{ x: number; z: number }>;
+  activeHelpers: HelperRingMarker[];
+  activeQuestArea: MainQuestAreaMarker | null;
+  repairedZones: Vec3Tuple[];
 }) {
-  const pulseRef = useRef<THREE.Group>(null);
-  const hexRadius = 0.72;
+  const dirGroup1Ref = useRef<THREE.Group>(null);
+  const dirFill1MatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const dirRim1MatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const dirGroup2Ref = useRef<THREE.Group>(null);
+  const dirFill2MatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const dirRim2MatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const dirAlphaRef = useRef(0);
+  const questPulseRef = useRef<THREE.Group>(null);
+  const helperRingsRef = useRef<THREE.Group>(null);
 
   const gridGeo = useMemo(() => {
     const centers = [
-      ...generateMeadowHexCenters(0, 0.368, 3.25, hexRadius, 3.6, 2.55),
-      ...generateMeadowHexCenters(0, 0.335, -24.5, hexRadius, 5.95, 18.8),
+      ...generateMeadowHexCenters(0, 0.368, 3.25, HEX_RADIUS, 3.6, 2.55),
+      ...generateMeadowHexCenters(0, 0.335, -24.5, HEX_RADIUS, 5.95, 18.8),
     ];
 
     const positions: number[] = [];
@@ -1616,12 +1700,12 @@ export function HexGridBoard({
         const a0 = (Math.PI / 3) * i + Math.PI / 6;
         const a1 = (Math.PI / 3) * ((i + 1) % 6) + Math.PI / 6;
         positions.push(
-          cx + Math.cos(a0) * (hexRadius * 0.96),
+          cx + Math.cos(a0) * (HEX_RADIUS * 0.96),
           cy,
-          cz + Math.sin(a0) * (hexRadius * 0.96),
-          cx + Math.cos(a1) * (hexRadius * 0.96),
+          cz + Math.sin(a0) * (HEX_RADIUS * 0.96),
+          cx + Math.cos(a1) * (HEX_RADIUS * 0.96),
           cy,
-          cz + Math.sin(a1) * (hexRadius * 0.96),
+          cz + Math.sin(a1) * (HEX_RADIUS * 0.96),
         );
       }
     }
@@ -1631,72 +1715,377 @@ export function HexGridBoard({
     return geo;
   }, []);
 
-  useFrame(({ clock }) => {
-    if (!pulseRef.current) return;
+  const activeQuestCluster = useMemo(() => {
+    if (!activeQuestArea) return null;
+    const ring1 = getHexRingCenters(activeQuestArea.pos, 0.72);
+    return {
+      center: activeQuestArea.pos,
+      ring1,
+    };
+  }, [activeQuestArea]);
+
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    const s = 1 + Math.sin(t * 3.0) * 0.04;
-    for (const child of pulseRef.current.children) {
-      child.scale.set(s, s, 1);
+
+    // Directional movement hex highlight (ONLY visible in edit/debug mode while moving)
+    const dir = moveDirRef.current;
+    const mag = Math.hypot(dir.x, dir.z);
+    const moving = showEditGrid && enabled && mag > 0.08;
+    dirAlphaRef.current = THREE.MathUtils.damp(
+      dirAlphaRef.current,
+      moving ? 1 : 0,
+      moving ? 12 : 8,
+      delta,
+    );
+    const alpha = dirAlphaRef.current;
+
+    if (dirGroup1Ref.current && dirGroup2Ref.current) {
+      if (!showEditGrid || alpha < 0.02) {
+        dirGroup1Ref.current.visible = false;
+        dirGroup2Ref.current.visible = false;
+      } else {
+        const [px, py, pz] = pipPosRef.current;
+        const curHex = worldToNearestHex(px, pz, HEX_RADIUS, [0, py + 0.022, 0]);
+        dirGroup1Ref.current.visible = true;
+        dirGroup1Ref.current.position.set(curHex.center[0], py + 0.022, curHex.center[2]);
+
+        if (dirFill1MatRef.current) dirFill1MatRef.current.opacity = 0.26 * alpha;
+        if (dirRim1MatRef.current) dirRim1MatRef.current.opacity = 0.72 * alpha;
+
+        if (mag > 0.08) {
+          const nx = dir.x / mag;
+          const nz = dir.z / mag;
+          const nextHex = worldToNearestHex(
+            px + nx * (HEX_RADIUS * 1.45),
+            pz + nz * (HEX_RADIUS * 1.45),
+            HEX_RADIUS,
+            [0, py + 0.022, 0],
+          );
+          const sameHex = nextHex.q === curHex.q && nextHex.r === curHex.r;
+          dirGroup2Ref.current.visible = !sameHex;
+          if (!sameHex) {
+            dirGroup2Ref.current.position.set(
+              nextHex.center[0],
+              py + 0.024,
+              nextHex.center[2],
+            );
+            if (dirFill2MatRef.current) dirFill2MatRef.current.opacity = 0.38 * alpha;
+            if (dirRim2MatRef.current) dirRim2MatRef.current.opacity = 0.88 * alpha;
+          }
+        } else {
+          dirGroup2Ref.current.visible = false;
+        }
+      }
+    }
+
+    if (questPulseRef.current) {
+      const s = 1 + Math.sin(t * 2.8) * 0.025;
+      questPulseRef.current.scale.set(s, 1, s);
+    }
+
+    if (helperRingsRef.current) {
+      const s = 1 + Math.sin(t * 3.2) * 0.03;
+      for (const child of helperRingsRef.current.children) {
+        child.scale.set(s, 1, s);
+      }
     }
   });
 
   return (
     <group>
-      {/* Faint decorative hexagonal Civilization-style grid lines across meadow boards */}
-      <lineSegments geometry={gridGeo}>
-        <lineBasicMaterial color="#f7fee7" transparent opacity={0.14} depthWrite={false} />
+      {/* Full hex grid lines & directional hex cells are ONLY visible in Edit/Debug mode */}
+      <lineSegments geometry={gridGeo} visible={showEditGrid}>
+        <lineBasicMaterial color="#f7fee7" transparent opacity={0.28} depthWrite={false} />
       </lineSegments>
 
-      {/* Interactive walkable hex stepping pads */}
-      {enabled && (
-        <group ref={pulseRef}>
-          {activeCells.map((cell) => {
-            const isCurrent = cell.id === currentCellId;
-            const isHelper = cell.kind === 'helper';
-            const isStart = cell.kind === 'start';
-            const color = isCurrent
-              ? '#fde047'
-              : isStart
-                ? '#f59e0b'
-                : isHelper
-                  ? '#fbbf24'
-                  : cell.kind === 'bridge'
-                    ? '#bae6fd'
-                    : '#fef9c3';
+      <group
+        ref={dirGroup1Ref}
+        visible={false}
+        rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+      >
+        <mesh>
+          <circleGeometry args={[HEX_RADIUS * 0.88, 6]} />
+          <meshBasicMaterial
+            ref={dirFill1MatRef}
+            color="#fef9c3"
+            transparent
+            opacity={0}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh>
+          <ringGeometry args={[HEX_RADIUS * 0.78, HEX_RADIUS * 0.92, 6]} />
+          <meshBasicMaterial
+            ref={dirRim1MatRef}
+            color="#fde047"
+            transparent
+            opacity={0}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+
+      <group
+        ref={dirGroup2Ref}
+        visible={false}
+        rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+      >
+        <mesh>
+          <circleGeometry args={[HEX_RADIUS * 0.9, 6]} />
+          <meshBasicMaterial
+            ref={dirFill2MatRef}
+            color="#bef264"
+            transparent
+            opacity={0}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh>
+          <ringGeometry args={[HEX_RADIUS * 0.8, HEX_RADIUS * 0.95, 6]} />
+          <meshBasicMaterial
+            ref={dirRim2MatRef}
+            color="#fef08a"
+            transparent
+            opacity={0}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+
+      {/* Helper Avatar Interaction Zones: hex markup in edit mode, smooth warm circular aura in normal play */}
+      <group ref={helperRingsRef}>
+        {activeHelpers.map((helper) => {
+          if (!showEditGrid) {
             return (
               <group
-                key={cell.id}
-                position={[cell.position[0], cell.position[1] + 0.025, cell.position[2]]}
-                rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+                key={`helper-ring-${helper.id}`}
+                position={[helper.pos[0], 0.352, helper.pos[2]]}
+                rotation={[-Math.PI / 2, 0, 0]}
               >
                 <mesh
                   onPointerDown={(e) => {
                     e.stopPropagation();
-                    onSelectCell(cell);
+                    helper.onEnter();
                   }}
                 >
-                  <circleGeometry args={[0.42, 6]} />
+                  <circleGeometry args={[1.45, 32]} />
                   <meshBasicMaterial
-                    color={color}
+                    color={helper.hasMission ? '#fef08a' : '#fef9c3'}
                     transparent
-                    opacity={isCurrent ? 0.24 : isHelper ? 0.34 : 0.16}
+                    opacity={helper.hasMission ? 0.2 : 0.1}
                     depthWrite={false}
                   />
                 </mesh>
                 <mesh>
-                  <ringGeometry args={[0.37, 0.44, 6]} />
+                  <ringGeometry args={[1.38, 1.48, 32]} />
                   <meshBasicMaterial
-                    color={color}
+                    color={helper.hasMission ? '#facc15' : '#fde047'}
                     transparent
-                    opacity={isCurrent ? 0.65 : isHelper ? 0.72 : 0.35}
+                    opacity={helper.hasMission ? 0.68 : 0.38}
                     depthWrite={false}
                   />
                 </mesh>
               </group>
             );
-          })}
-        </group>
+          }
+
+          const ringCells = getHexRingCenters(helper.pos, 0.62);
+          return (
+            <group key={`helper-ring-${helper.id}`}>
+              <group
+                position={[helper.pos[0], 0.355, helper.pos[2]]}
+                rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+              >
+                <mesh
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    helper.onEnter();
+                  }}
+                >
+                  <circleGeometry args={[0.56, 6]} />
+                  <meshBasicMaterial
+                    color="#0f766e"
+                    transparent
+                    opacity={0.78}
+                    depthWrite={false}
+                  />
+                </mesh>
+                <mesh>
+                  <ringGeometry args={[0.49, 0.58, 6]} />
+                  <meshBasicMaterial
+                    color="#2dd4bf"
+                    transparent
+                    opacity={0.9}
+                    depthWrite={false}
+                  />
+                </mesh>
+              </group>
+
+              {ringCells.map((cellPos, idx) => (
+                <group
+                  key={`helper-yhex-${helper.id}-${idx}`}
+                  position={[cellPos[0], 0.352, cellPos[2]]}
+                  rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+                >
+                  <mesh
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      helper.onEnter();
+                    }}
+                  >
+                    <circleGeometry args={[0.54, 6]} />
+                    <meshBasicMaterial
+                      color={helper.hasMission ? '#fef08a' : '#fef9c3'}
+                      transparent
+                      opacity={helper.hasMission ? 0.56 : 0.38}
+                      depthWrite={false}
+                    />
+                  </mesh>
+                  <mesh>
+                    <ringGeometry args={[0.47, 0.56, 6]} />
+                    <meshBasicMaterial
+                      color={helper.hasMission ? '#facc15' : '#fde047'}
+                      transparent
+                      opacity={helper.hasMission ? 0.92 : 0.7}
+                      depthWrite={false}
+                    />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          );
+        })}
+      </group>
+
+      {/* Main Quest Area: hex markup in edit mode, smooth circular aqua glow in normal play */}
+      {activeQuestArea && activeQuestCluster && (
+        showEditGrid ? (
+          <group
+            ref={questPulseRef}
+            position={[activeQuestCluster.center[0], 0.35, activeQuestCluster.center[2]]}
+          >
+            <group rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+              <mesh
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  activeQuestArea.onEnter();
+                }}
+              >
+                <circleGeometry args={[0.68, 6]} />
+                <meshBasicMaterial
+                  color="#99f6e4"
+                  transparent
+                  opacity={0.34}
+                  depthWrite={false}
+                />
+              </mesh>
+              <mesh>
+                <ringGeometry args={[0.6, 0.69, 6]} />
+                <meshBasicMaterial
+                  color="#2dd4bf"
+                  transparent
+                  opacity={0.82}
+                  depthWrite={false}
+                />
+              </mesh>
+            </group>
+
+            {activeQuestCluster.ring1.map((p, idx) => (
+              <group
+                key={`quest-teal-${idx}`}
+                position={[
+                  p[0] - activeQuestCluster.center[0],
+                  0,
+                  p[2] - activeQuestCluster.center[2],
+                ]}
+                rotation={[-Math.PI / 2, 0, Math.PI / 6]}
+              >
+                <mesh
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    activeQuestArea.onEnter();
+                  }}
+                >
+                  <circleGeometry args={[0.66, 6]} />
+                  <meshBasicMaterial
+                    color="#5eead4"
+                    transparent
+                    opacity={0.32}
+                    depthWrite={false}
+                  />
+                </mesh>
+                <mesh>
+                  <ringGeometry args={[0.58, 0.67, 6]} />
+                  <meshBasicMaterial
+                    color="#14b8a6"
+                    transparent
+                    opacity={0.78}
+                    depthWrite={false}
+                  />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        ) : (
+          <group
+            ref={questPulseRef}
+            position={[activeQuestCluster.center[0], 0.35, activeQuestCluster.center[2]]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <mesh
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                activeQuestArea.onEnter();
+              }}
+            >
+              <circleGeometry args={[1.75, 36]} />
+              <meshBasicMaterial
+                color="#5eead4"
+                transparent
+                opacity={0.18}
+                depthWrite={false}
+              />
+            </mesh>
+            <mesh>
+              <ringGeometry args={[1.66, 1.78, 36]} />
+              <meshBasicMaterial
+                color="#14b8a6"
+                transparent
+                opacity={0.62}
+                depthWrite={false}
+              />
+            </mesh>
+          </group>
+        )
       )}
+
+      {/* Repaired Section Glow for completed zones */}
+      {repairedZones.map((zonePos, idx) => (
+        <group
+          key={`repaired-zone-${idx}`}
+          position={[zonePos[0], 0.348, zonePos[2]]}
+          rotation={[-Math.PI / 2, 0, showEditGrid ? Math.PI / 6 : 0]}
+        >
+          <mesh>
+            <ringGeometry args={[1.42, 1.6, showEditGrid ? 6 : 36]} />
+            <meshBasicMaterial
+              color="#bef264"
+              transparent
+              opacity={0.45}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh>
+            <ringGeometry args={[1.62, 1.74, showEditGrid ? 6 : 36]} />
+            <meshBasicMaterial
+              color="#fde047"
+              transparent
+              opacity={0.38}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }

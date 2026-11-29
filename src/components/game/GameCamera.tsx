@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { GamePhase } from '../../game/types';
+import type { GamePhase, Vec3Tuple } from '../../game/types';
 
 const _lookTarget = new THREE.Vector3(0, 0.25, 1.45);
 const _desiredTarget = new THREE.Vector3();
@@ -12,6 +12,7 @@ interface GameCameraProps {
   freeRoam: boolean;
   raftZRef: React.MutableRefObject<number>;
   cameraFocusRef: React.MutableRefObject<{ x: number; z: number } | null>;
+  pipPosRef: React.MutableRefObject<Vec3Tuple>;
 }
 
 /**
@@ -24,6 +25,7 @@ export function GameCamera({
   freeRoam,
   raftZRef,
   cameraFocusRef,
+  pipPosRef,
 }: GameCameraProps) {
   const { camera, size } = useThree();
   const frustumWidthRef = useRef(5.38);
@@ -52,23 +54,25 @@ export function GameCamera({
       camOffsetX = 0.65;
       camOffsetY = 10.4;
       camOffsetZ = 8.0;
-    } else if (freeRoam && cameraFocusRef.current) {
+    } else if (freeRoam) {
+      const focusX = cameraFocusRef.current?.x ?? pipPosRef.current[0];
+      const focusZ = cameraFocusRef.current?.z ?? pipPosRef.current[2];
       minW = 6.35;
       minH = 11.2;
       targetY = 0.36;
-      targetX = THREE.MathUtils.clamp(cameraFocusRef.current.x * 0.46, -2.2, 2.2);
-      targetZ = cameraFocusRef.current.z;
+      targetX = THREE.MathUtils.clamp(focusX * 0.46, -2.2, 2.2);
+      targetZ = focusZ;
       camOffsetX = 0.7;
       camOffsetY = 10.6;
       camOffsetZ = 8.2;
     } else if (phase === 'stageComplete') {
+      const focusX = cameraFocusRef.current?.x ?? pipPosRef.current[0];
+      const focusZ = cameraFocusRef.current?.z ?? pipPosRef.current[2];
       minW = 5.95;
       minH = 10.4;
       targetY = 0.42;
-      if (cameraFocusRef.current) {
-        targetX = THREE.MathUtils.clamp(cameraFocusRef.current.x * 0.35, -1.6, 1.6);
-        targetZ = cameraFocusRef.current.z;
-      }
+      targetX = THREE.MathUtils.clamp(focusX * 0.35, -1.6, 1.6);
+      targetZ = focusZ;
       camOffsetX = 0.65;
       camOffsetY = 10.2;
       camOffsetZ = 7.9;

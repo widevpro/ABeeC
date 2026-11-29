@@ -26,13 +26,7 @@ const INITIAL_COMPLETED_STAGES: Record<StageId, boolean> = {
 
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>('building');
-  const freeRoam =
-    phase === 'roaming' ||
-    phase === 'celebrating' ||
-    phase === 'zoneA_helper' ||
-    phase === 'zoneB_helper' ||
-    phase === 'zoneC_helper' ||
-    phase === 'zoneD_helper';
+  const freeRoam = phase === 'roaming' || phase === 'celebrating';
   const [freeRoamStars, setFreeRoamStars] = useState(0);
   const joyInputRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [muted, setMuted] = useState(false);
@@ -61,6 +55,9 @@ export default function App() {
   const [missionCelebration, setMissionCelebration] =
     useState<MissionCelebration | null>(null);
   const [cancelMissionRequest, setCancelMissionRequest] = useState<{
+    nonce: number;
+  } | null>(null);
+  const [exitMissionRequest, setExitMissionRequest] = useState<{
     nonce: number;
   } | null>(null);
   const [activeBotDialog, setActiveBotDialog] =
@@ -185,6 +182,12 @@ export default function App() {
     setCancelMissionRequest((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
+  const handleExitMainMission = useCallback(() => {
+    toyAudio.unlock();
+    toyAudio.playReturn();
+    setExitMissionRequest((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+
   const handleVisitZone = useCallback((zoneId: number) => {
     setStageVisitRequest((prev) => ({
       zoneId,
@@ -268,6 +271,7 @@ export default function App() {
     setActiveBotMission(null);
     setMissionCelebration(null);
     setCancelMissionRequest(null);
+    setExitMissionRequest(null);
     setActiveBotDialog(null);
     setBotDialogDecision(null);
     setCompletedStage(null);
@@ -300,6 +304,7 @@ export default function App() {
         stageVisitRequest={stageVisitRequest}
         stageContinueRequest={stageContinueRequest}
         cancelMissionRequest={cancelMissionRequest}
+        exitMissionRequest={exitMissionRequest}
         completedStage={completedStage}
         completedStages={completedStages}
         activeBotDialogOpen={Boolean(activeBotDialog)}
@@ -342,6 +347,7 @@ export default function App() {
         onAcceptBotDialog={handleAcceptBotDialog}
         onDismissBotDialog={handleDismissBotDialog}
         onCancelBotMission={handleCancelBotMission}
+        onExitMainMission={handleExitMainMission}
         onContinueStage={handleContinueStage}
         showGoButton={phase === 'raftReady' && boarded}
         showReplayButton={showReplayButton}

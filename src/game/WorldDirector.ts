@@ -85,6 +85,7 @@ export interface BotDialogContext {
   restingBotId?: BotId | null;
   botMissionCounts?: Partial<Record<BotId, number>>;
   unlockedRegionCount?: number;
+  completedRegions?: Array<Exclude<RegionId, 'prologue'>>;
 }
 
 /**
@@ -289,7 +290,27 @@ class LocalWorldGateway implements WorldContentGateway {
       };
     }
 
-    // Free Roam & Post-Game GTA Mode: every bot on the map rotates endless missions
+    // If this zone's main quest is not yet completed, the avatar introduces the main task
+    const regionCompleted = context.completedRegions?.includes(info.regionId) ?? true;
+    if (context.freeRoam && !regionCompleted) {
+      return {
+        botId,
+        botName: info.botName,
+        regionId: info.regionId,
+        letter: info.letter,
+        accentColor: info.accentColor,
+        hasMission: true,
+        missionOffer: {
+          missionId: `start-${info.regionId}`,
+          regionId: info.regionId,
+          kind: 'zone_start',
+          icon: 'puzzle',
+          rewardCount: 3,
+        },
+      };
+    }
+
+    // Free Roam & Post-Game GTA Mode: every bot on a repaired zone rotates optional side quests
     // (a bot rests briefly after just finishing a mission when other bots are available)
     const isBusyWithSelf = context.activeBotId === botId;
     const isResting =

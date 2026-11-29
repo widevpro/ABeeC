@@ -65,6 +65,7 @@ interface GameUIProps {
   onAcceptBotDialog: (dialog: BotDialogResponse) => void;
   onDismissBotDialog: (dialog: BotDialogResponse) => void;
   onCancelBotMission: () => void;
+  onExitMainMission: () => void;
   onContinueStage: (mode: 'explore' | 'next') => void;
   onVisitZone: (zoneId: number) => void;
   onRepairPlank: (index: number) => void;
@@ -189,6 +190,7 @@ export function GameUI({
   onAcceptBotDialog,
   onDismissBotDialog,
   onCancelBotMission,
+  onExitMainMission,
   onContinueStage,
   onVisitZone,
   onRepairPlank,
@@ -247,6 +249,20 @@ export function GameUI({
         top: `${Math.max(92, startBeaconCoords.y)}px`,
       }
     : undefined;
+
+  const isInMainMission =
+    phase === 'zoneA_letter' ||
+    phase === 'zoneA_helper' ||
+    phase === 'zoneA_quest' ||
+    phase === 'zoneB_letter' ||
+    phase === 'zoneB_helper' ||
+    phase === 'zoneB_quest' ||
+    phase === 'zoneC_letter' ||
+    phase === 'zoneC_helper' ||
+    phase === 'zoneC_quest' ||
+    phase === 'zoneD_letter' ||
+    phase === 'zoneD_helper' ||
+    phase === 'zoneD_quest';
 
   const showBubble =
     !freeRoam &&
@@ -831,12 +847,24 @@ export function GameUI({
         </div>
       )}
 
-      {/* Bottom Action Zone: Free Roam Touch Joystick + Primary GO / Replay */}
+      {/* Bottom Action Zone: Free Roam Touch Joystick / Exit Mission Button + Primary GO / Replay */}
       <div className="relative flex min-h-[112px] items-end justify-center">
         {freeRoam && (
           <div className="absolute bottom-0 left-0">
             <TouchJoystick joyInputRef={joyInputRef} />
           </div>
+        )}
+
+        {isInMainMission && (
+          <button
+            type="button"
+            onClick={onExitMainMission}
+            aria-label="Exit mission to free roam"
+            className="pointer-events-auto absolute bottom-2 left-0 flex h-14 items-center justify-center gap-1.5 rounded-full border-4 border-white bg-sky-500 px-3.5 text-white shadow-xl transition-transform hover:scale-105 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+          >
+            <Compass className="h-6 w-6" />
+            <X className="h-5 w-5 stroke-[2.75]" />
+          </button>
         )}
 
         {showGoButton && (

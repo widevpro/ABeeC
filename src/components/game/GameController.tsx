@@ -13,7 +13,7 @@ import {
 import { LevelManager, RAFT_SCALE } from '../../game/LevelManager';
 import { PhysicsController } from '../../game/PhysicsController';
 import { toyAudio } from '../../game/audio';
-import { getUnlockedHexCells, type HexCell } from '../../game/hexGrid';
+import { getHexRingCenters } from '../../game/hexGrid';
 import type {
   BotMood,
   CharacterMood,
@@ -43,7 +43,6 @@ import {
   LittleBirdProp,
 } from './HelperCharacters';
 import { DottyHelper, MagnetQuestArena } from './MagnetQuest';
-import { MissionHexTube } from './MissionHexTube';
 import { SnapZone } from './SnapZone';
 import {
   EnvironmentWorld,
@@ -57,6 +56,7 @@ import {
   ObstacleMesh,
   RaftBaseMesh,
   RaftPieceMesh,
+  type HelperRingMarker,
 } from './ToyMeshes';
 
 const _waterRaycaster = new THREE.Raycaster();
@@ -117,6 +117,7 @@ interface GameControllerProps {
   stageVisitRequest: StageVisitRequest | null;
   stageContinueRequest: StageContinueRequest | null;
   cancelMissionRequest: { nonce: number } | null;
+  exitMissionRequest: { nonce: number } | null;
   completedStage: StageId | null;
   completedStages: Record<StageId, boolean>;
   activeBotDialogOpen: boolean;
@@ -173,11 +174,32 @@ const ZONE_D_DRAG_BOUNDS = {
 };
 
 const BOT_BEACONS: Record<BotId, { pos: Vec3Tuple; cellId: string }> = {
-  allie: { pos: [-1.05, 0.36, -14.2], cellId: 'hex-za-helper' },
-  beeper: { pos: [-1.25, 0.36, -21.2], cellId: 'hex-zb-helper' },
-  coco: { pos: [-1.05, 0.36, -30.25], cellId: 'hex-zc-helper' },
-  dotty: { pos: [-1.15, 0.36, -39.55], cellId: 'hex-zd-helper' },
+  allie: { pos: [-1.08, 0.36, -14.2], cellId: 'hex-za-helper' },
+  beeper: { pos: [-1.28, 0.36, -22.2], cellId: 'hex-zb-helper' },
+  coco: { pos: [-1.08, 0.36, -30.35], cellId: 'hex-zc-helper' },
+  dotty: { pos: [-1.18, 0.36, -39.65], cellId: 'hex-zd-helper' },
 };
+
+function getNearestYellowHexPos(
+  helperPos: Vec3Tuple,
+  fromPos: Vec3Tuple,
+): Vec3Tuple {
+  const ring = getHexRingCenters(helperPos, 0.62);
+  const creekZs = [-9.05, -16.15, -24.85, -33.2];
+  let best = ring[0];
+  let bestDist = Infinity;
+  for (const p of ring) {
+    if (Math.abs(p[0]) > 4.35) continue;
+    const nearCreek = creekZs.some((cz) => Math.abs(p[2] - cz) < 0.48 && Math.abs(p[0]) > 0.72);
+    if (nearCreek) continue;
+    const d = Math.hypot(p[0] - fromPos[0], p[2] - fromPos[2]);
+    if (d < bestDist) {
+      bestDist = d;
+      best = p;
+    }
+  }
+  return [best[0], 0.36, best[2]];
+}
 
 const ZONE_START_BEACONS: Record<
   Exclude<RegionId, 'prologue'>,
@@ -230,6 +252,7 @@ export function GameController({
   stageVisitRequest,
   stageContinueRequest,
   cancelMissionRequest,
+  exitMissionRequest,
   completedStage,
   completedStages,
   activeBotDialogOpen,
@@ -374,8 +397,10 @@ export function GameController({
   const dragTargetRef = useRef<[number, number] | null>(null);
   const goalRingRef = useRef<THREE.Mesh>(null);
 
-  // Live continuous Free Roam character transform, beacon state & keyboard state
+  // Live continuous Free Roam character transform, directional grid state & keyboard state
   const liveCharPosRef = useRef<Vec3Tuple | null>(null);
+  const livePipQueryPosRef = useRef<Vec3Tuple>(level.level1.characterStartPosition);
+  const moveDirRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
   const liveCharRotRef = useRef(0.22);
   const keysPressedRef = useRef<Record<string, boolean>>({});
   const freeRoamPrevRef = useRef(false);
@@ -386,7 +411,14 @@ export function GameController({
   const lastStageVisitNonceRef = useRef(-1);
   const lastStageContinueNonceRef = useRef(-1);
   const lastCancelMissionNonceRef = useRef(-1);
+  const lastExitMissionNonceRef = useRef(-1);
   const lastBotDecisionNonceRef = useRef(-1);
+  const questStartedZonesRef = useRef<Record<Exclude<RegionId, 'prologue'>, boolean>>({
+    zoneA: false,
+    zoneB: false,
+    zoneC: false,
+    zoneD: false,
+  });
   const [completedMissionIds, setCompletedMissionIds] = useState<string[]>([]);
   const [activeMissionIds, setActiveMissionIds] = useState<string[]>([]);
   const [activeBotMission, setActiveBotMission] =
@@ -429,6 +461,15 @@ export function GameController({
     (zoneBUnlocked ? 1 : 0) +
     (zoneCUnlocked ? 1 : 0) +
     (zoneDUnlocked ? 1 : 0);
+
+  const completedRegionIds = useMemo(() => {
+    const ids: Array<Exclude<RegionId, 'prologue'>> = [];
+    if (completedStages.zoneA) ids.push('zoneA');
+    if (completedStages.zoneB) ids.push('zoneB');
+    if (completedStages.zoneC) ids.push('zoneC');
+    if (completedStages.zoneD) ids.push('zoneD');
+    return ids;
+  }, [completedStages]);
 
   const triggerSparkle = useCallback((origin: Vec3Tuple) => {
     setSparkleOrigin(origin);
@@ -584,9 +625,9 @@ export function GameController({
     });
   }, [zoneAUnlocked, zoneBUnlocked, zoneCUnlocked, zoneDUnlocked, onUnlockedZonesChange]);
 
-  // Reset camera exploration focus onto the active puzzle whenever the phase advances
+  // Reset camera exploration focus onto the active puzzle when entering puzzle/sailing phases (keep stageComplete focus intact)
   useEffect(() => {
-    if (!freeRoam) {
+    if (!freeRoam && phase !== 'stageComplete') {
       cameraFocusRef.current = null;
     }
   }, [phase, freeRoam]);
@@ -615,15 +656,22 @@ export function GameController({
   // Sync live Free Roam buffer cleanly on mode enter/exit
   useEffect(() => {
     if (freeRoam && !freeRoamPrevRef.current) {
-      const pos = getCurrentPipPos();
-      liveCharPosRef.current = [...pos];
-      liveCharRotRef.current = 0.25;
-      cameraFocusRef.current = { x: pos[0], z: pos[2] };
-      const nextMood = phase === 'celebrating' ? 'dancing' : 'idle';
-      hopRouteRef.current = null;
-      charMoodRef.current = nextMood;
-      setHopRoute(null);
-      setCharMood(nextMood);
+      const hasPendingHop =
+        charMoodRef.current === 'hopping' && hopRouteRef.current !== null;
+      if (!hasPendingHop) {
+        const pos = getCurrentPipPos();
+        liveCharPosRef.current = [...pos];
+        liveCharRotRef.current = 0.25;
+        cameraFocusRef.current = { x: pos[0], z: pos[2] };
+        const nextMood = phase === 'celebrating' ? 'dancing' : 'idle';
+        hopRouteRef.current = null;
+        charMoodRef.current = nextMood;
+        setHopRoute(null);
+        setCharMood(nextMood);
+      } else {
+        const hopTo = hopRouteRef.current!.to;
+        cameraFocusRef.current = { x: hopTo[0], z: hopTo[2] };
+      }
     } else if (!freeRoam && freeRoamPrevRef.current) {
       if (liveCharPosRef.current) {
         const snapPos: Vec3Tuple = [...liveCharPosRef.current];
@@ -631,7 +679,9 @@ export function GameController({
         setCharacterWorldPos(snapPos);
         liveCharPosRef.current = null;
       }
-      cameraFocusRef.current = null;
+      if (phase !== 'stageComplete') {
+        cameraFocusRef.current = null;
+      }
       const nextMood = phase === 'celebrating' ? 'dancing' : 'idle';
       charMoodRef.current = nextMood;
       setCharMood(nextMood);
@@ -799,9 +849,9 @@ export function GameController({
         );
         onDemoCoordsChange({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
       } else if (phase === 'roaming' && nextZoneToStart) {
-        const sp = ZONE_START_BEACONS[nextZoneToStart].pos;
+        const sp = level[nextZoneToStart].templatePosition;
         const from = projectPoint(sp[0], sp[1] + 1.05, sp[2]);
-        const to = projectPoint(sp[0], sp[1] + 0.55, sp[2]);
+        const to = projectPoint(sp[0], sp[1] + 0.35, sp[2]);
         onDemoCoordsChange({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
       } else if (phase === 'zoneA_letter') {
         const firstPiece = level.zoneA.pieces[0];
@@ -948,7 +998,15 @@ export function GameController({
     lastStageVisitNonceRef.current = -1;
     lastStageContinueNonceRef.current = -1;
     lastCancelMissionNonceRef.current = -1;
+    lastExitMissionNonceRef.current = -1;
     lastBotDecisionNonceRef.current = -1;
+    questStartedZonesRef.current = {
+      zoneA: false,
+      zoneB: false,
+      zoneC: false,
+      zoneD: false,
+    };
+    moveDirRef.current = { x: 0, z: 0 };
     collectedIdsRef.current.clear();
     goalReachedRef.current = false;
     freeRoamStarsRef.current = 0;
@@ -1038,6 +1096,39 @@ export function GameController({
     setActiveMissionIds([]);
     setDynamicCollectibles((prev) => prev.filter((c) => !c.missionId));
   }, [cancelMissionRequest, onActiveMissionChange]);
+
+  // Allow exiting a locked Main Quest back to Free Roam anytime
+  useEffect(() => {
+    if (!exitMissionRequest) return;
+    if (lastExitMissionNonceRef.current === exitMissionRequest.nonce) return;
+    lastExitMissionNonceRef.current = exitMissionRequest.nonce;
+
+    const currentZone: Exclude<RegionId, 'prologue'> | null =
+      phase.startsWith('zoneA_')
+        ? 'zoneA'
+        : phase.startsWith('zoneB_')
+          ? 'zoneB'
+          : phase.startsWith('zoneC_')
+            ? 'zoneC'
+            : phase.startsWith('zoneD_')
+              ? 'zoneD'
+              : null;
+    if (!currentZone) return;
+
+    beaconCooldownRef.current['quest-exit'] = performance.now();
+    liveCharPosRef.current = null;
+    pendingBeaconBotRef.current = null;
+    pendingStartZoneRef.current = null;
+    setDraggingPiece(null);
+    setHoveredZoneId(null);
+    onBotDialogChange(null);
+    const exitTarget = ZONE_START_BEACONS[currentZone];
+    movePipTo(exitTarget.entryPos, {
+      cellId: exitTarget.entryCellId,
+      followCamera: true,
+    });
+    onPhaseChange('roaming');
+  }, [exitMissionRequest, phase, movePipTo, onBotDialogChange, onPhaseChange]);
 
   // Kick off launch animation when phase enters 'launching'
   useEffect(() => {
@@ -1591,6 +1682,7 @@ export function GameController({
         restingBotId,
         botMissionCounts,
         unlockedRegionCount,
+        completedRegions: completedRegionIds,
       });
       onBotDialogChange(dialog);
     },
@@ -1603,25 +1695,14 @@ export function GameController({
       restingBotId,
       botMissionCounts,
       unlockedRegionCount,
+      completedRegionIds,
       worldDirector,
       onBotDialogChange,
       triggerSparkle,
     ],
   );
 
-  const openZoneStartDialog = useCallback(
-    (regionId: Exclude<RegionId, 'prologue'>) => {
-      toyAudio.unlock();
-      toyAudio.playBotTalk();
-      const sp = ZONE_START_BEACONS[regionId].pos;
-      triggerSparkle([sp[0], sp[1] + 0.7, sp[2]]);
-      const dialog = worldDirector.queryZoneStartDialog(regionId);
-      onBotDialogChange(dialog);
-    },
-    [worldDirector, onBotDialogChange, triggerSparkle],
-  );
-
-  const handleEnterZoneStartBeacon = useCallback(
+  const enterZoneMainMission = useCallback(
     (regionId: Exclude<RegionId, 'prologue'>) => {
       if (
         characterAttachedToRaft ||
@@ -1633,34 +1714,100 @@ export function GameController({
       toyAudio.unlock();
       toyAudio.playPickup();
       onUserInteraction();
-      beaconCooldownRef.current[`start-${regionId}`] = performance.now();
-      const beacon = ZONE_START_BEACONS[regionId];
-      const curPos = liveCharPosRef.current ?? getCurrentPipPos();
-      const dist = Math.hypot(
-        curPos[0] - beacon.pos[0],
-        curPos[2] - beacon.pos[2],
-      );
+      onBotDialogChange(null);
+      liveCharPosRef.current = null;
+      cameraFocusRef.current = null;
+      pendingBeaconBotRef.current = null;
+      pendingStartZoneRef.current = null;
 
-      if (dist < 0.55) {
-        pendingStartZoneRef.current = null;
-        openZoneStartDialog(regionId);
+      const templatePos = level[regionId].templatePosition;
+      triggerSparkle([templatePos[0], templatePos[1] + 0.65, templatePos[2]]);
+
+      const target = ZONE_START_BEACONS[regionId];
+      if (regionId === 'zoneA') {
+        const letterDone =
+          Object.keys(zoneASnapped).length >= level.zoneA.snapZones.length;
+        if (letterDone && questStartedZonesRef.current.zoneA) {
+          movePipTo([-0.95, 0.36, -15.35]);
+          onPhaseChange('zoneA_quest');
+        } else if (letterDone) {
+          movePipTo(getNearestYellowHexPos(level.zoneA.helperPosition, getCurrentPipPos()));
+          onPhaseChange('zoneA_helper');
+        } else {
+          movePipTo(target.entryPos, { cellId: target.entryCellId });
+          onPhaseChange('zoneA_letter');
+        }
+      } else if (regionId === 'zoneB') {
+        const letterDone =
+          Object.keys(zoneBSnapped).length >= level.zoneB.snapZones.length;
+        if (letterDone && questStartedZonesRef.current.zoneB) {
+          movePipTo([-2.05, 0.36, -22.2]);
+          onPhaseChange('zoneB_quest');
+        } else if (letterDone) {
+          movePipTo(getNearestYellowHexPos(level.zoneB.helperPosition, getCurrentPipPos()));
+          onPhaseChange('zoneB_helper');
+        } else {
+          movePipTo(target.entryPos, { cellId: target.entryCellId });
+          onPhaseChange('zoneB_letter');
+        }
+      } else if (regionId === 'zoneC') {
+        const letterDone =
+          Object.keys(zoneCSnapped).length >= level.zoneC.snapZones.length;
+        if (letterDone && questStartedZonesRef.current.zoneC) {
+          movePipTo([0.65, 0.36, -30.15]);
+          onPhaseChange('zoneC_quest');
+        } else if (letterDone) {
+          movePipTo(getNearestYellowHexPos(level.zoneC.helperPosition, getCurrentPipPos()));
+          onPhaseChange('zoneC_helper');
+        } else {
+          movePipTo(target.entryPos, { cellId: target.entryCellId });
+          onPhaseChange('zoneC_letter');
+        }
       } else {
-        liveCharPosRef.current = null;
-        pendingStartZoneRef.current = regionId;
-        movePipTo(beacon.pos, {
-          cellId: beacon.cellId,
-          followCamera: true,
-        });
+        const letterDone =
+          Object.keys(zoneDSnapped).length >= level.zoneD.snapZones.length;
+        if (letterDone && questStartedZonesRef.current.zoneD) {
+          movePipTo(BOT_BEACONS.dotty.pos, { cellId: BOT_BEACONS.dotty.cellId });
+          onPhaseChange('zoneD_quest');
+        } else if (letterDone) {
+          movePipTo(getNearestYellowHexPos(level.zoneD.helperPosition, getCurrentPipPos()));
+          onPhaseChange('zoneD_helper');
+        } else {
+          movePipTo(target.entryPos, { cellId: target.entryCellId });
+          onPhaseChange('zoneD_letter');
+        }
       }
     },
     [
       characterAttachedToRaft,
       phase,
+      level,
+      zoneASnapped,
+      zoneBSnapped,
+      zoneCSnapped,
+      zoneDSnapped,
       onUserInteraction,
+      onBotDialogChange,
+      onPhaseChange,
+      triggerSparkle,
       getCurrentPipPos,
-      openZoneStartDialog,
       movePipTo,
     ],
+  );
+
+  const handleEnterZoneStartBeacon = useCallback(
+    (regionId: Exclude<RegionId, 'prologue'>) => {
+      if (
+        characterAttachedToRaft ||
+        phase === 'launching' ||
+        phase === 'crossing'
+      ) {
+        return;
+      }
+      beaconCooldownRef.current['quest-exit'] = performance.now();
+      enterZoneMainMission(regionId);
+    },
+    [characterAttachedToRaft, phase, enterZoneMainMission],
   );
 
   const handleEnterBotBeacon = useCallback(
@@ -1672,21 +1819,29 @@ export function GameController({
       toyAudio.playPickup();
       onUserInteraction();
       beaconCooldownRef.current[botId] = performance.now();
-      const beacon = BOT_BEACONS[botId];
+      const helperPos =
+        botId === 'allie'
+          ? level.zoneA.helperPosition
+          : botId === 'beeper'
+            ? level.zoneB.helperPosition
+            : botId === 'coco'
+              ? level.zoneC.helperPosition
+              : level.zoneD.helperPosition;
       const curPos = liveCharPosRef.current ?? getCurrentPipPos();
-      const dist = Math.hypot(
-        curPos[0] - beacon.pos[0],
-        curPos[2] - beacon.pos[2],
+      const distToHelper = Math.hypot(
+        curPos[0] - helperPos[0],
+        curPos[2] - helperPos[2],
       );
 
-      if (dist < 0.45) {
+      if (distToHelper < 1.52) {
         pendingBeaconBotRef.current = null;
         openBotDialog(botId);
       } else {
+        const landingPos = getNearestYellowHexPos(helperPos, curPos);
         liveCharPosRef.current = null;
         pendingBeaconBotRef.current = botId;
-        movePipTo(beacon.pos, {
-          cellId: beacon.cellId,
+        movePipTo(landingPos, {
+          cellId: BOT_BEACONS[botId].cellId,
           followCamera: true,
         });
       }
@@ -1694,6 +1849,7 @@ export function GameController({
     [
       characterAttachedToRaft,
       phase,
+      level,
       onUserInteraction,
       getCurrentPipPos,
       openBotDialog,
@@ -1720,17 +1876,12 @@ export function GameController({
 
     const offer = dialog.missionOffer;
     if (offer.kind === 'zone_start') {
-      const target = ZONE_START_BEACONS[offer.regionId];
-      liveCharPosRef.current = null;
-      cameraFocusRef.current = null;
-      movePipTo(target.entryPos, { cellId: target.entryCellId });
-      if (offer.regionId === 'zoneA') onPhaseChange('zoneA_letter');
-      else if (offer.regionId === 'zoneB') onPhaseChange('zoneB_letter');
-      else if (offer.regionId === 'zoneC') onPhaseChange('zoneC_letter');
-      else onPhaseChange('zoneD_letter');
+      beaconCooldownRef.current['quest-exit'] = performance.now();
+      enterZoneMainMission(offer.regionId);
     } else if (offer.kind === 'story_quest') {
       liveCharPosRef.current = null;
       cameraFocusRef.current = null;
+      questStartedZonesRef.current[dialog.regionId] = true;
       if (dialog.botId === 'allie' && phase === 'zoneA_helper') {
         movePipTo([-0.95, 0.36, -15.35]);
         onPhaseChange('zoneA_quest');
@@ -1791,6 +1942,7 @@ export function GameController({
     botDialogDecision,
     phase,
     worldDirector,
+    enterZoneMainMission,
     movePipTo,
     onPhaseChange,
     onActiveMissionChange,
@@ -1853,48 +2005,7 @@ export function GameController({
     ],
   );
 
-  // --- HEX CELL & FREE GROUND MOVEMENT ACROSS ALL UNLOCKED AREAS ---
-  const handleSelectHexCell = useCallback(
-    (cell: HexCell) => {
-      if (characterAttachedToRaft || phase === 'launching' || phase === 'crossing') {
-        return;
-      }
-
-      toyAudio.unlock();
-      toyAudio.playPickup();
-      onUserInteraction();
-      movePipTo(cell.position, {
-        cellId: cell.id,
-        followCamera: phase !== 'building' && phase !== 'raftReady',
-      });
-      triggerSparkle([cell.position[0], cell.position[1] + 0.35, cell.position[2]]);
-
-      if (cell.kind === 'helper') {
-        if (cell.area === 'zoneA') handleAllieTap();
-        else if (cell.area === 'zoneB') handleBeeperTap();
-        else if (cell.area === 'zoneC') handleCocoTap();
-        else if (cell.area === 'zoneD') handleDottyTap();
-      } else if (cell.kind === 'start' && phase === 'roaming') {
-        if (cell.area === 'zoneA' && nextZoneToStart === 'zoneA') handleEnterZoneStartBeacon('zoneA');
-        else if (cell.area === 'zoneB' && nextZoneToStart === 'zoneB') handleEnterZoneStartBeacon('zoneB');
-        else if (cell.area === 'zoneC' && nextZoneToStart === 'zoneC') handleEnterZoneStartBeacon('zoneC');
-        else if (cell.area === 'zoneD' && nextZoneToStart === 'zoneD') handleEnterZoneStartBeacon('zoneD');
-      }
-    },
-    [
-      characterAttachedToRaft,
-      phase,
-      nextZoneToStart,
-      onUserInteraction,
-      movePipTo,
-      triggerSparkle,
-      handleAllieTap,
-      handleBeeperTap,
-      handleCocoTap,
-      handleDottyTap,
-      handleEnterZoneStartBeacon,
-    ],
-  );
+  // --- FREE GROUND MOVEMENT ACROSS ALL UNLOCKED AREAS ---
 
   const handleTapUnlockedGround = useCallback(
     (wx: number, wz: number) => {
@@ -2120,11 +2231,11 @@ export function GameController({
       }
     }
 
-    // Project active Zone Start Yellow Hex Beacon into screen space during Free Roam
+    // Project active Main Quest Area badge into screen space during Free Roam
     if (phase === 'roaming' && nextZoneToStart) {
-      const sp = ZONE_START_BEACONS[nextZoneToStart].pos;
+      const sp = level[nextZoneToStart].templatePosition;
       camera.updateMatrixWorld();
-      _projVec.set(sp[0], sp[1] + 1.45, sp[2]).project(camera);
+      _projVec.set(sp[0], sp[1] + 1.25, sp[2]).project(camera);
       const nextX = ((_projVec.x + 1) / 2) * size.width;
       const nextY = ((-_projVec.y + 1) / 2) * size.height;
       const letter = ZONE_START_BEACONS[nextZoneToStart].letter;
@@ -2184,9 +2295,26 @@ export function GameController({
         const arrivedStartZone = pendingStartZoneRef.current;
         if (arrivedStartZone) {
           pendingStartZoneRef.current = null;
-          openZoneStartDialog(arrivedStartZone);
+          enterZoneMainMission(arrivedStartZone);
         }
       }
+    }
+
+    // Track Pip's live position & movement direction for directional hex grid lighting
+    livePipQueryPosRef.current = liveCharPosRef.current ?? getCurrentPipPos();
+    if (
+      !freeRoam ||
+      characterAttachedToRaft ||
+      phase === 'raftReady' ||
+      phase === 'launching' ||
+      phase === 'crossing'
+    ) {
+      moveDirRef.current = { x: 0, z: 0 };
+    } else if (charMoodRef.current === 'hopping' && hopRouteRef.current) {
+      moveDirRef.current = {
+        x: hopRouteRef.current.to[0] - hopRouteRef.current.from[0],
+        z: hopRouteRef.current.to[2] - hopRouteRef.current.from[2],
+      };
     }
 
     // Continuous 60fps GTA-style Free Roam steering (virtual joystick + WASD/Arrows)
@@ -2252,6 +2380,8 @@ export function GameController({
         }
 
         liveCharPosRef.current = [nextX, nextY, nextZ];
+        livePipQueryPosRef.current = [nextX, nextY, nextZ];
+        moveDirRef.current = { x: vx, z: vz };
         liveCharRotRef.current = Math.atan2(vx, vz);
         cameraFocusRef.current = { x: nextX, z: nextZ };
         if (currentHexCellIdRef.current !== null) {
@@ -2263,6 +2393,9 @@ export function GameController({
           setCharMood('walking');
         }
       } else {
+        if (charMoodRef.current !== 'hopping') {
+          moveDirRef.current = { x: 0, z: 0 };
+        }
         if (charMoodRef.current === 'walking') {
           const nextMood: CharacterMood =
             phase === 'celebrating' ? 'dancing' : 'idle';
@@ -2297,41 +2430,25 @@ export function GameController({
       }> = [
         {
           id: 'allie',
-          unlocked:
-            phase === 'zoneA_helper' ||
-            phase === 'zoneA_quest' ||
-            completedStages.zoneA ||
-            zoneBUnlocked,
+          unlocked: zoneAUnlocked,
           pos: level.zoneA.helperPosition,
           setMood: setAllieMood,
         },
         {
           id: 'beeper',
-          unlocked:
-            phase === 'zoneB_helper' ||
-            phase === 'zoneB_quest' ||
-            completedStages.zoneB ||
-            zoneCUnlocked,
+          unlocked: zoneBUnlocked,
           pos: level.zoneB.helperPosition,
           setMood: setBeeperMood,
         },
         {
           id: 'coco',
-          unlocked:
-            phase === 'zoneC_helper' ||
-            phase === 'zoneC_quest' ||
-            completedStages.zoneC ||
-            zoneDUnlocked,
+          unlocked: zoneCUnlocked,
           pos: level.zoneC.helperPosition,
           setMood: setCocoMood,
         },
         {
           id: 'dotty',
-          unlocked:
-            phase === 'zoneD_helper' ||
-            phase === 'zoneD_quest' ||
-            completedStages.zoneD ||
-            phase === 'celebrating',
+          unlocked: zoneDUnlocked,
           pos: level.zoneD.helperPosition,
           setMood: setDottyMood,
         },
@@ -2340,7 +2457,7 @@ export function GameController({
         if (!h.unlocked) continue;
         const d = Math.hypot(pipPos[0] - h.pos[0], pipPos[2] - h.pos[2]);
         const lastT = lastHelperGreetRef.current[h.id] ?? -99;
-        if (d < 1.25 && t - lastT > 4.0) {
+        if (d < 1.55 && t - lastT > 4.0) {
           lastHelperGreetRef.current[h.id] = t;
           toyAudio.unlock();
           toyAudio.playBotTalk();
@@ -2349,58 +2466,49 @@ export function GameController({
         }
       }
 
-      // Walk-in GTA yellow hex-tube trigger for next Zone Start or Helper Bot
+      // Walk-in triggers:
+      // 1) Getting close to the Teal Main Quest Area starts that zone's Main Mission
+      // 2) Stepping onto any of an Avatar's 6 yellow hex cells triggers helper dialog / quests
       if (
         !activeBotDialogOpen &&
         !pendingBeaconBotRef.current &&
         !pendingStartZoneRef.current
       ) {
         const now = performance.now();
+        let enteredMainQuest = false;
         if (phase === 'roaming' && nextZoneToStart) {
-          const sPos = ZONE_START_BEACONS[nextZoneToStart].pos;
-          const distToStart = Math.hypot(
-            pipPos[0] - sPos[0],
-            pipPos[2] - sPos[2],
+          const qPos = level[nextZoneToStart].templatePosition;
+          const distToQuest = Math.hypot(
+            pipPos[0] - qPos[0],
+            pipPos[2] - qPos[2],
           );
-          const lastStartOpened =
-            beaconCooldownRef.current[`start-${nextZoneToStart}`] ?? 0;
-          if (distToStart < 0.7 && now - lastStartOpened > 4500) {
-            beaconCooldownRef.current[`start-${nextZoneToStart}`] = now;
-            openZoneStartDialog(nextZoneToStart);
+          const lastExited = beaconCooldownRef.current['quest-exit'] ?? 0;
+          if (distToQuest < 1.8 && now - lastExited > 2800) {
+            beaconCooldownRef.current['quest-exit'] = now;
+            enterZoneMainMission(nextZoneToStart);
+            enteredMainQuest = true;
           }
         }
 
-        const beaconIds: BotId[] = ['allie', 'beeper', 'coco', 'dotty'];
-        for (const botId of beaconIds) {
-          const unlocked =
-            (botId === 'allie' &&
-              (phase === 'zoneA_helper' ||
-                phase === 'zoneA_quest' ||
-                completedStages.zoneA ||
-                zoneBUnlocked)) ||
-            (botId === 'beeper' &&
-              (phase === 'zoneB_helper' ||
-                phase === 'zoneB_quest' ||
-                completedStages.zoneB ||
-                zoneCUnlocked)) ||
-            (botId === 'coco' &&
-              (phase === 'zoneC_helper' ||
-                phase === 'zoneC_quest' ||
-                completedStages.zoneC ||
-                zoneDUnlocked)) ||
-            (botId === 'dotty' &&
-              (phase === 'zoneD_helper' ||
-                phase === 'zoneD_quest' ||
-                completedStages.zoneD ||
-                phase === 'celebrating'));
-          if (!unlocked) continue;
-          const bPos = BOT_BEACONS[botId].pos;
-          const distToTube = Math.hypot(pipPos[0] - bPos[0], pipPos[2] - bPos[2]);
-          const lastOpened = beaconCooldownRef.current[botId] ?? 0;
-          if (distToTube < 0.7 && now - lastOpened > 4500) {
-            beaconCooldownRef.current[botId] = now;
-            openBotDialog(botId);
-            break;
+        const beaconList: Array<{ botId: BotId; unlocked: boolean; helperPos: Vec3Tuple }> = [
+          { botId: 'allie', unlocked: zoneAUnlocked, helperPos: level.zoneA.helperPosition },
+          { botId: 'beeper', unlocked: zoneBUnlocked, helperPos: level.zoneB.helperPosition },
+          { botId: 'coco', unlocked: zoneCUnlocked, helperPos: level.zoneC.helperPosition },
+          { botId: 'dotty', unlocked: zoneDUnlocked, helperPos: level.zoneD.helperPosition },
+        ];
+        if (!enteredMainQuest) {
+          for (const item of beaconList) {
+            if (!item.unlocked) continue;
+            const distToRing = Math.hypot(
+              pipPos[0] - item.helperPos[0],
+              pipPos[2] - item.helperPos[2],
+            );
+            const lastOpened = beaconCooldownRef.current[item.botId] ?? 0;
+            if (distToRing < 1.52 && now - lastOpened > 4500) {
+              beaconCooldownRef.current[item.botId] = now;
+              openBotDialog(item.botId);
+              break;
+            }
           }
         }
       }
@@ -2563,42 +2671,97 @@ export function GameController({
   });
 
   const charRotY = phase === 'celebrating' ? 0.25 : 0.22;
-  const activeHexCells = useMemo(
-    () =>
-      getUnlockedHexCells(phase, {
-        zoneA: zoneAUnlocked,
-        zoneB: zoneBUnlocked,
-        zoneC: zoneCUnlocked,
-        zoneD: zoneDUnlocked,
-      }),
-    [phase, zoneAUnlocked, zoneBUnlocked, zoneCUnlocked, zoneDUnlocked],
-  );
   const showZoneBGears =
     phase === 'zoneB_quest' ||
     completedStages.zoneB ||
     zoneCUnlocked ||
     phase === 'celebrating';
 
-  const allieUnlocked =
-    phase === 'zoneA_helper' ||
-    phase === 'zoneA_quest' ||
-    completedStages.zoneA ||
-    zoneBUnlocked;
-  const beeperUnlocked =
-    phase === 'zoneB_helper' ||
-    phase === 'zoneB_quest' ||
-    completedStages.zoneB ||
-    zoneCUnlocked;
-  const cocoUnlocked =
-    phase === 'zoneC_helper' ||
-    phase === 'zoneC_quest' ||
-    completedStages.zoneC ||
-    zoneDUnlocked;
-  const dottyUnlocked =
-    phase === 'zoneD_helper' ||
-    phase === 'zoneD_quest' ||
-    completedStages.zoneD ||
-    phase === 'celebrating';
+  const allieUnlocked = zoneAUnlocked;
+  const beeperUnlocked = zoneBUnlocked;
+  const cocoUnlocked = zoneCUnlocked;
+  const dottyUnlocked = zoneDUnlocked;
+
+  const activeHelperMarkers = useMemo<HelperRingMarker[]>(() => {
+    const list: HelperRingMarker[] = [];
+    const buildDialogCtx = () => ({
+      phase,
+      freeRoam: phase === 'roaming' || phase === 'celebrating',
+      completedMissionIds,
+      activeMissionIds,
+      activeBotId: activeBotMission?.botId ?? null,
+      restingBotId,
+      botMissionCounts,
+      unlockedRegionCount,
+      completedRegions: completedRegionIds,
+    });
+    if (allieUnlocked) {
+      list.push({
+        id: 'allie',
+        pos: level.zoneA.helperPosition,
+        hasMission: worldDirector.queryBotDialog('allie', buildDialogCtx()).hasMission,
+        onEnter: () => handleEnterBotBeacon('allie'),
+      });
+    }
+    if (beeperUnlocked) {
+      list.push({
+        id: 'beeper',
+        pos: level.zoneB.helperPosition,
+        hasMission: worldDirector.queryBotDialog('beeper', buildDialogCtx()).hasMission,
+        onEnter: () => handleEnterBotBeacon('beeper'),
+      });
+    }
+    if (cocoUnlocked) {
+      list.push({
+        id: 'coco',
+        pos: level.zoneC.helperPosition,
+        hasMission: worldDirector.queryBotDialog('coco', buildDialogCtx()).hasMission,
+        onEnter: () => handleEnterBotBeacon('coco'),
+      });
+    }
+    if (dottyUnlocked) {
+      list.push({
+        id: 'dotty',
+        pos: level.zoneD.helperPosition,
+        hasMission: worldDirector.queryBotDialog('dotty', buildDialogCtx()).hasMission,
+        onEnter: () => handleEnterBotBeacon('dotty'),
+      });
+    }
+    return list;
+  }, [
+    allieUnlocked,
+    beeperUnlocked,
+    cocoUnlocked,
+    dottyUnlocked,
+    level,
+    phase,
+    completedMissionIds,
+    activeMissionIds,
+    activeBotMission,
+    restingBotId,
+    botMissionCounts,
+    unlockedRegionCount,
+    completedRegionIds,
+    worldDirector,
+    handleEnterBotBeacon,
+  ]);
+
+  const activeQuestMarker = useMemo(() => {
+    if (phase !== 'roaming' || !nextZoneToStart) return null;
+    return {
+      pos: level[nextZoneToStart].templatePosition,
+      onEnter: () => handleEnterZoneStartBeacon(nextZoneToStart),
+    };
+  }, [phase, nextZoneToStart, level, handleEnterZoneStartBeacon]);
+
+  const repairedZonePositions = useMemo(() => {
+    const posList: Vec3Tuple[] = [];
+    if (completedStages.zoneA) posList.push(level.zoneA.templatePosition);
+    if (completedStages.zoneB) posList.push(level.zoneB.templatePosition);
+    if (completedStages.zoneC) posList.push(level.zoneC.templatePosition);
+    if (completedStages.zoneD) posList.push(level.zoneD.templatePosition);
+    return posList;
+  }, [completedStages, level]);
 
   return (
     <>
@@ -2607,6 +2770,7 @@ export function GameController({
         freeRoam={freeRoam}
         raftZRef={raftZRef}
         cameraFocusRef={cameraFocusRef}
+        pipPosRef={livePipQueryPosRef}
       />
 
       <EnvironmentWorld
@@ -2633,18 +2797,20 @@ export function GameController({
           </mesh>
         )}
 
-      {freeRoam && (
-        <HexGridBoard
-          activeCells={activeHexCells}
-          currentCellId={currentHexCellId}
-          enabled={
-            !characterAttachedToRaft &&
-            phase !== 'launching' &&
-            phase !== 'crossing'
-          }
-          onSelectCell={handleSelectHexCell}
-        />
-      )}
+      <HexGridBoard
+        showEditGrid={debugEnabled}
+        enabled={
+          freeRoam &&
+          !characterAttachedToRaft &&
+          phase !== 'launching' &&
+          phase !== 'crossing'
+        }
+        pipPosRef={livePipQueryPosRef}
+        moveDirRef={moveDirRef}
+        activeHelpers={activeHelperMarkers}
+        activeQuestArea={activeQuestMarker}
+        repairedZones={repairedZonePositions}
+      />
 
       {/* Full pond & shore touch plane in Level 2 */}
       {phase === 'crossing' && (
@@ -2760,18 +2926,6 @@ export function GameController({
             }
           />
 
-          <MissionHexTube
-            variant="start"
-            position={[
-              ZONE_START_BEACONS.zoneA.pos[0],
-              0.34,
-              ZONE_START_BEACONS.zoneA.pos[2],
-            ]}
-            visible={phase === 'roaming' && nextZoneToStart === 'zoneA'}
-            hasMission
-            onEnter={() => handleEnterZoneStartBeacon('zoneA')}
-          />
-
           <group position={zoneAConfig.templatePosition}>
             {!freeRoam &&
               phase === 'zoneA_letter' &&
@@ -2848,28 +3002,6 @@ export function GameController({
             onTap={handleAllieTap}
           />
 
-          <MissionHexTube
-            position={[
-              BOT_BEACONS.allie.pos[0],
-              0.34,
-              BOT_BEACONS.allie.pos[2],
-            ]}
-            visible={phase === 'zoneA_helper' || (freeRoam && allieUnlocked)}
-            hasMission={
-              worldDirector.queryBotDialog('allie', {
-                phase,
-                freeRoam: phase === 'roaming' || phase === 'celebrating',
-                completedMissionIds,
-                activeMissionIds,
-                activeBotId: activeBotMission?.botId ?? null,
-                restingBotId,
-                botMissionCounts,
-                unlockedRegionCount,
-              }).hasMission
-            }
-            onEnter={() => handleEnterBotBeacon('allie')}
-          />
-
           <BrokenBridgeQuest
             position={[0, 0.3, -16.15]}
             repairedCount={zoneARepairedCount}
@@ -2887,18 +3019,6 @@ export function GameController({
                 ? () => handleEnterZoneStartBeacon('zoneB')
                 : undefined
             }
-          />
-
-          <MissionHexTube
-            variant="start"
-            position={[
-              ZONE_START_BEACONS.zoneB.pos[0],
-              0.34,
-              ZONE_START_BEACONS.zoneB.pos[2],
-            ]}
-            visible={phase === 'roaming' && nextZoneToStart === 'zoneB'}
-            hasMission
-            onEnter={() => handleEnterZoneStartBeacon('zoneB')}
           />
 
           <group position={zoneBConfig.templatePosition}>
@@ -2977,28 +3097,6 @@ export function GameController({
               onTap={handleBeeperTap}
             />
           )}
-
-          <MissionHexTube
-            position={[
-              BOT_BEACONS.beeper.pos[0],
-              0.34,
-              BOT_BEACONS.beeper.pos[2],
-            ]}
-            visible={phase === 'zoneB_helper' || (freeRoam && beeperUnlocked)}
-            hasMission={
-              worldDirector.queryBotDialog('beeper', {
-                phase,
-                freeRoam: phase === 'roaming' || phase === 'celebrating',
-                completedMissionIds,
-                activeMissionIds,
-                activeBotId: activeBotMission?.botId ?? null,
-                restingBotId,
-                botMissionCounts,
-                unlockedRegionCount,
-              }).hasMission
-            }
-            onEnter={() => handleEnterBotBeacon('beeper')}
-          />
 
           {showZoneBGears && (
             <>
@@ -3089,18 +3187,6 @@ export function GameController({
             }
           />
 
-          <MissionHexTube
-            variant="start"
-            position={[
-              ZONE_START_BEACONS.zoneC.pos[0],
-              0.34,
-              ZONE_START_BEACONS.zoneC.pos[2],
-            ]}
-            visible={phase === 'roaming' && nextZoneToStart === 'zoneC'}
-            hasMission
-            onEnter={() => handleEnterZoneStartBeacon('zoneC')}
-          />
-
           <group position={zoneCConfig.templatePosition}>
             {!freeRoam &&
               phase === 'zoneC_letter' &&
@@ -3177,28 +3263,6 @@ export function GameController({
             onTap={handleCocoTap}
           />
 
-          <MissionHexTube
-            position={[
-              BOT_BEACONS.coco.pos[0],
-              0.34,
-              BOT_BEACONS.coco.pos[2],
-            ]}
-            visible={phase === 'zoneC_helper' || (freeRoam && cocoUnlocked)}
-            hasMission={
-              worldDirector.queryBotDialog('coco', {
-                phase,
-                freeRoam: phase === 'roaming' || phase === 'celebrating',
-                completedMissionIds,
-                activeMissionIds,
-                activeBotId: activeBotMission?.botId ?? null,
-                restingBotId,
-                botMissionCounts,
-                unlockedRegionCount,
-              }).hasMission
-            }
-            onEnter={() => handleEnterBotBeacon('coco')}
-          />
-
           <LighthouseQuestProp
             position={[2.1, 0.36, -30.1]}
             rescuedCount={zoneCRescuedCount}
@@ -3216,18 +3280,6 @@ export function GameController({
                 ? () => handleEnterZoneStartBeacon('zoneD')
                 : undefined
             }
-          />
-
-          <MissionHexTube
-            variant="start"
-            position={[
-              ZONE_START_BEACONS.zoneD.pos[0],
-              0.34,
-              ZONE_START_BEACONS.zoneD.pos[2],
-            ]}
-            visible={phase === 'roaming' && nextZoneToStart === 'zoneD'}
-            hasMission
-            onEnter={() => handleEnterZoneStartBeacon('zoneD')}
           />
 
           <group position={zoneDConfig.templatePosition}>
@@ -3304,28 +3356,6 @@ export function GameController({
             mood={phase === 'celebrating' ? 'cheering' : dottyMood}
             tapEnabled={phase === 'zoneD_helper' || freeRoam}
             onTap={handleDottyTap}
-          />
-
-          <MissionHexTube
-            position={[
-              BOT_BEACONS.dotty.pos[0],
-              0.34,
-              BOT_BEACONS.dotty.pos[2],
-            ]}
-            visible={phase === 'zoneD_helper' || (freeRoam && dottyUnlocked)}
-            hasMission={
-              worldDirector.queryBotDialog('dotty', {
-                phase,
-                freeRoam: phase === 'roaming' || phase === 'celebrating',
-                completedMissionIds,
-                activeMissionIds,
-                activeBotId: activeBotMission?.botId ?? null,
-                restingBotId,
-                botMissionCounts,
-                unlockedRegionCount,
-              }).hasMission
-            }
-            onEnter={() => handleEnterBotBeacon('dotty')}
           />
 
           {(phase === 'zoneD_quest' ||
