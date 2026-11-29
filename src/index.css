@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+@keyframes demo-drag {
+  0% {
+    transform: translate(0px, 0px) scale(1.05);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(0px, 0px) scale(0.94);
+    opacity: 1;
+  }
+  72% {
+    transform: translate(var(--demo-dx, 40px), var(--demo-dy, -90px)) scale(0.94);
+    opacity: 1;
+  }
+  88% {
+    transform: translate(var(--demo-dx, 40px), var(--demo-dy, -90px)) scale(1.06);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-gentle-bob {
+  animation: gentle-bob 2.2s ease-in-out infinite;
+}
+
+.animate-demo-drag {
+  animation: demo-drag 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-bob,
+  .animate-demo-drag {
+    animation: none;
+  }
+}
