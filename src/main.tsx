@@ -1,5 +1,26 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {toyAudio} from './game/audio';
+import {initTelegramApp} from './game/telegram';
 import './index.css';
 
+initTelegramApp();
+
+// Phones only allow sound after a tap: wake the audio engine on the first one.
+const unlockAudio = (): void => {
+  toyAudio.unlock();
+};
+window.addEventListener('pointerdown', unlockAudio, {once: true, capture: true});
+
 createRoot(document.getElementById('root')!).render(<App />);
+
+// Offline play: keep a copy of the game on the phone (production builds only).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`, {scope: import.meta.env.BASE_URL})
+      .catch(() => {
+        // Not available (e.g. some in-app browsers): the game still works online.
+      });
+  });
+}

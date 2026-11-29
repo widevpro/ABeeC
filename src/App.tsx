@@ -14,6 +14,7 @@ import { GameUI } from './components/ui/GameUI';
 import type { ActiveBotMission, BotDialogResponse } from './game/WorldDirector';
 import { toyAudio } from './game/audio';
 import type { GamePhase, StageId } from './game/types';
+import { setTelegramCloseGuard } from './game/telegram';
 
 const INITIAL_COMPLETED_STAGES: Record<StageId, boolean> = {
   prologue: false,
@@ -148,6 +149,15 @@ export default function App() {
     }, 2600);
     return () => window.clearTimeout(timer);
   }, [missionCelebration]);
+
+  // Telegram: ask "close the game?" only while a game is in progress
+  // (the player has started playing and hasn't reached the final celebration).
+  const gameInProgress =
+    phase !== 'celebrating' &&
+    (phase !== 'building' || Object.keys(interactedPhases).length > 0);
+  useEffect(() => {
+    setTelegramCloseGuard(gameInProgress);
+  }, [gameInProgress]);
 
   const handleUserInteraction = useCallback(() => {
     setDemoVisible(false);

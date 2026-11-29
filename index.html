@@ -8,24 +8,23 @@
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Little Raft Adventures</title>
+    <title>AbeeC</title>
     <meta
       name="description"
       content="A playful 3D wooden-toy puzzle adventure where young children build a raft and sail across a sunlit pond."
     />
-    <meta property="og:title" content="Little Raft Adventures" />
+    <meta property="og:title" content="AbeeC" />
     <meta
       property="og:description"
       content="A playful 3D wooden-toy puzzle adventure where young children build a raft and sail across a sunlit pond."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts ship with the game (no Google Fonts request): works on weak internet and offline -->
+    <link rel="preload" href="/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Telegram Mini App SDK: deferred so the page never blocks on it; no-op in normal browsers -->
+    <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   </head>
   <body class="overflow-hidden select-none bg-[#bfe7f8]">
     <div id="root"></div>

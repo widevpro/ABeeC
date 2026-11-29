@@ -284,7 +284,7 @@ export function GameUI({
           : { color: 'bg-rose-500', letter: 'C', nextLetter: 'D', nextColor: 'bg-indigo-500' };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-4 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),16px)]">
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-4 pt-safe pb-safe">
       {/* Top Bar: 5-Zone Alphabet Progress + Debug & Audio Toggles */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">

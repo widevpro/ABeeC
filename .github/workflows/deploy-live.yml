@@ -1,0 +1,83 @@
+name: Deploy live
+
+# Every push/merge to the `live` branch deploys to https://play.widev.pro/abc/
+on:
+  push:
+    branches: [live]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+env:
+  BASE_PATH: /abc/
+  APP_DIR: /var/www/play/abc
+  PUBLIC_URL: https://play.widev.pro/abc/
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies (exact versions from bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: npm run lint
+
+      - name: Build client and server
+        run: |
+          npm run build
+          npm run build:server
+
+      - name: Assemble release
+        run: |
+          mkdir -p release
+          cp -r dist release/dist
+          cp dist-server/server.cjs release/server.cjs
+          cp deploy/ecosystem.config.cjs release/ecosystem.config.cjs
+          cp package.json release/package.json
+          ls -la release
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload release
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
+            release/ "$DEPLOY_USER@$DEPLOY_HOST:$APP_DIR/"
+
+      - name: Restart app
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd $APP_DIR && pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save"
+
+      - name: Health check
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "${PUBLIC_URL}api/health"; then echo; echo "Deployed: $PUBLIC_URL"; exit 0; fi
+            sleep 5
+          done
+          echo "Health check failed"; exit 1
