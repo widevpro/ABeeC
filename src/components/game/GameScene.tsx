@@ -178,9 +178,9 @@ export function GameScene({
         }}
       >
         <color attach="background" args={['#5ebcf9']} />
-        <fog attach="fog" args={['#5ebcf9', 56, 105]} />
+        <fog attach="fog" args={['#78c9fa', 56, 108]} />
 
-        <hemisphereLight args={['#a5dcff', '#65a30d', 0.65]} />
+        <hemisphereLight args={['#a5dcff', '#65a30d', 0.68]} />
         <directionalLight
           color="#fff6e0"
           intensity={1.45}
@@ -190,10 +190,10 @@ export function GameScene({
           shadow-mapSize-height={capabilities.isSoftwareGl ? 1024 : 2048}
           shadow-camera-near={1}
           shadow-camera-far={75}
-          shadow-camera-left={-10}
-          shadow-camera-right={10}
-          shadow-camera-top={12}
-          shadow-camera-bottom={-54}
+          shadow-camera-left={-12}
+          shadow-camera-right={12}
+          shadow-camera-top={14}
+          shadow-camera-bottom={-48}
           shadow-bias={-0.0005}
           shadow-normalBias={0.02}
         />

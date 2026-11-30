@@ -1236,7 +1236,6 @@ export function EnvironmentWorld({
 }) {
   const tex = useToyTextures();
   const pinwheelRef = useRef<THREE.Group>(null);
-  const waterMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const hillsRef = useRef<THREE.Group>(null);
 
   // Continuous organic continent shape north of the pond (z = -5.85 to -34.5)
@@ -1284,13 +1283,10 @@ export function EnvironmentWorld({
 
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    if (waterMatRef.current && waterMatRef.current.map) {
-      waterMatRef.current.map.offset.x = t * 0.016;
-      waterMatRef.current.map.offset.y = Math.sin(t * 0.35) * 0.03;
-    }
+    tex.waterRipples.offset.x = t * 0.018;
+    tex.waterRipples.offset.y = Math.sin(t * 0.42) * 0.032;
     if (pinwheelRef.current) {
-      const spinSpeed = celebrating ? 8.0 : 2.1;
-      pinwheelRef.current.rotation.z -= delta * spinSpeed;
+      pinwheelRef.current.rotation.z -= delta * (celebrating ? 8.0 : 2.1);
     }
     if (hillsRef.current) {
       hillsRef.current.position.y = Math.sin(t * 0.85) * 0.045;
@@ -1301,13 +1297,12 @@ export function EnvironmentWorld({
 
   return (
     <group>
-      {/* Rich luminous cerulean ocean & pond water */}
+      {/* Sparkling turquoise pond / ocean surface extending cleanly to the horizon */}
       <mesh position={[0, 0.05, -12]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[120, 120]} />
         <meshStandardMaterial
-          ref={waterMatRef}
           map={tex.waterRipples}
-          color="#6dc7fc"
+          color="#38bdf8"
           roughness={0.28}
           metalness={0.04}
         />
@@ -1317,7 +1312,12 @@ export function EnvironmentWorld({
       <group position={[0, 0, 4.15]}>
         <mesh position={[0, 0.08, -0.15]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.45, 1.12, 1]}>
           <ringGeometry args={[3.35, 3.85, 48]} />
-          <meshBasicMaterial color="#e0f2fe" transparent opacity={0.78} depthWrite={false} />
+          <meshBasicMaterial
+            color="#e0f2fe"
+            transparent
+            opacity={0.78}
+            depthWrite={false}
+          />
         </mesh>
         <mesh position={[0, 0.12, -0.05]} scale={[1.42, 0.35, 1.08]} receiveShadow>
           <cylinderGeometry args={[3.5, 3.72, 0.46, 36]} />
@@ -1441,7 +1441,7 @@ export function EnvironmentWorld({
               <meshStandardMaterial
                 color="#fbbf24"
                 emissive="#f59e0b"
-                emissiveIntensity={celebrating ? 1.0 : 0.45}
+                emissiveIntensity={celebrating ? 1.5 : 0.45}
                 roughness={0.22}
               />
             </mesh>

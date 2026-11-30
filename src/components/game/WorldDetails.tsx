@@ -38,9 +38,9 @@ export function MeadowStream({
   }, [curvePoints]);
 
   useFrame(({ clock }) => {
-    if (!sheenRef.current) return;
-    const t = clock.getElapsedTime();
-    sheenRef.current.position.x = Math.sin(t * 1.4 + zCenter) * 0.08;
+    if (sheenRef.current) {
+      sheenRef.current.position.x = Math.sin(clock.getElapsedTime() * 1.4 + zCenter) * 0.08;
+    }
   });
 
   return (
@@ -293,7 +293,6 @@ export function ToyMountainWaterfall({
   scale?: number;
 }) {
   const rootRef = useRef<THREE.Group>(null);
-  const streamMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const cascade1Ref = useRef<THREE.Mesh>(null);
   const cascade2Ref = useRef<THREE.Mesh>(null);
   const mistRef = useRef<THREE.Mesh>(null);
@@ -305,9 +304,6 @@ export function ToyMountainWaterfall({
     if (rootRef.current) {
       rootRef.current.position.y = position[1] + Math.sin(t * 1.15 + phase) * 0.032;
       rootRef.current.rotation.z = Math.sin(t * 0.8 + phase) * 0.01;
-    }
-    if (streamMatRef.current) {
-      streamMatRef.current.emissiveIntensity = 0.2 + Math.sin(t * 3.6 + phase) * 0.08;
     }
     if (cascade1Ref.current) {
       const f1 = (t * 1.45 + phase) % 1;
@@ -358,7 +354,6 @@ export function ToyMountainWaterfall({
       <mesh position={[0.12, 0.86, 0.52]} rotation={[0.38, 0, 0]}>
         <boxGeometry args={[0.42, 1.55, 0.14]} />
         <meshStandardMaterial
-          ref={streamMatRef}
           color="#38bdf8"
           emissive="#0284c7"
           emissiveIntensity={0.22}
@@ -412,12 +407,13 @@ export function AnimatedPuddle({
   const ringRef = useRef<THREE.Mesh>(null);
 
   useFrame(({ clock }) => {
-    if (!ringRef.current) return;
     const t = (clock.getElapsedTime() * 0.65 + position[2]) % 1;
-    const s = 0.4 + t * 0.65;
-    ringRef.current.scale.set(s, s, 1);
-    const mat = ringRef.current.material as THREE.MeshBasicMaterial;
-    mat.opacity = (1 - t) * 0.62;
+    if (ringRef.current) {
+      const s = 0.4 + t * 0.65;
+      ringRef.current.scale.set(s, s, 1);
+      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = (1 - t) * 0.62;
+    }
   });
 
   return (
