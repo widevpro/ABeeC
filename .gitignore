@@ -8,3 +8,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# World editor data (local draft/published maps, admin-token)
+data/

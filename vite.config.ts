@@ -65,7 +65,8 @@ export default defineConfig((): UserConfig => {
           };
           walk(distDir);
           const precache = files
-            .filter((f) => f !== 'sw.js' && !f.endsWith('.map'))
+            // The admin world editor (lazy chunk 'admin-*') is never kept on players' phones.
+            .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !/^assets\/admin-/.test(f))
             .sort()
             .map((f) => (f === 'index.html' ? './' : `./${f}`));
           const hash = crypto.createHash('sha256');
@@ -85,6 +86,9 @@ export default defineConfig((): UserConfig => {
       rollupOptions: {
         output: {
           manualChunks(id: string): string | undefined {
+            if (id.includes('/src/admin/')) {
+              return 'admin';
+            }
             if (id.includes('node_modules/three')) {
               return 'three';
             }

@@ -8,6 +8,9 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3106,
+        // World map files (draft, published, history, admin-token). Outside the app
+        // folder so deploys never delete them. See docs/WORLD_EDITOR_PLAN.md.
+        DATA_DIR: '/var/www/play/abc-data',
       },
       max_memory_restart: '300M',
     },

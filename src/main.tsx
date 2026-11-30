@@ -12,7 +12,14 @@ const unlockAudio = (): void => {
 };
 window.addEventListener('pointerdown', unlockAudio, {once: true, capture: true});
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The admin world editor lives at ?admin and is downloaded only when opened there.
+const isAdmin = new URLSearchParams(window.location.search).has('admin');
+const root = createRoot(document.getElementById('root')!);
+if (isAdmin) {
+  void import('./admin/AdminApp').then(({default: AdminApp}) => root.render(<AdminApp />));
+} else {
+  root.render(<App />);
+}
 
 // Offline play: keep a copy of the game on the phone (production builds only).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

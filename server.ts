@@ -2,6 +2,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import express from 'express';
+import { registerWorldApi } from './server/worldApi';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -37,6 +38,7 @@ async function startServer(): Promise<void> {
   app.get('/api/health', sendPing);
   app.get('/api/ping', sendPing);
   app.get('/ping', sendPing);
+  registerWorldApi(app);
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
