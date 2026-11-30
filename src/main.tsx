@@ -13,10 +13,17 @@ const unlockAudio = (): void => {
 window.addEventListener('pointerdown', unlockAudio, {once: true, capture: true});
 
 // The admin world editor lives at ?admin and is downloaded only when opened there.
-const isAdmin = new URLSearchParams(window.location.search).has('admin');
+const params = new URLSearchParams(window.location.search);
+const isAdmin = params.has('admin');
+// The world built from the editor's map (phase 2): ?world=map (published) or ?world=draft.
+const worldMode = params.get('world');
 const root = createRoot(document.getElementById('root')!);
 if (isAdmin) {
   void import('./admin/AdminApp').then(({default: AdminApp}) => root.render(<AdminApp />));
+} else if (worldMode === 'map' || worldMode === 'draft') {
+  void import('./mapworld/MapWorldApp').then(({default: MapWorldApp}) =>
+    root.render(<MapWorldApp mode={worldMode === 'draft' ? 'draft' : 'live'} />),
+  );
 } else {
   root.render(<App />);
 }

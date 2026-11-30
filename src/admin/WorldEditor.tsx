@@ -831,9 +831,20 @@ export function WorldEditor({ token, initialWorld, initialSource, onLogout }: Wo
             History
           </button>
           <button
-            className={`${btn} bg-slate-700`}
-            disabled
-            title="Test in the game: coming in phase 2 (the 3D world from the map)"
+            className={`${btn} bg-emerald-600 hover:bg-emerald-500`}
+            disabled={busy || errorCount > 0}
+            title="Save the draft and walk around it in 3D (opens a new tab)"
+            onClick={async () => {
+              // Open the tab right away (popup blockers), then point it at the saved draft.
+              const tab = window.open('', '_blank');
+              if (worldRef.current !== savedRef.current && !(await save())) {
+                tab?.close();
+                return;
+              }
+              const url = `${import.meta.env.BASE_URL}?world=draft`;
+              if (tab) tab.location.href = url;
+              else window.location.href = url;
+            }}
           >
             Test
           </button>

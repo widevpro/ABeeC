@@ -1,6 +1,6 @@
 # AbeeC: World map editor (admin) and mission markers
 
-Plan and to-do list. Status: approved 2026-11-30. Phase 1 built (local, not deployed yet); phase 2 next.
+Plan and to-do list. Status: approved 2026-11-30. Phase 1 live; phase 2 built (local); phase 3 next.
 
 ---
 
@@ -112,10 +112,10 @@ New kinds are added here over time.
   - [x] undo / redo, Save draft, Publish, Export / Import JSON, warnings (no start, marker on water...).
 
 ### Phase 2: the 3D world from the map (behind `?world=map`)
-- [ ] Tiles, heights, water, objects and fog clouds drawn from the map (instanced, fast on phones).
-- [ ] Pip walks tile to tile: tap a tile, he finds a path and walks it (walk animation from the rig).
-- [ ] Camera follows; regions open and close by state; markers glow on their tiles.
-- [ ] Editor "Test" opens the game with the draft map.
+- [x] Tiles, heights, water, objects and fog clouds drawn from the map (instanced, fast on phones).
+- [x] Pip walks tile to tile: tap a tile, he finds a path and walks it (walk animation from the rig).
+- [x] Camera follows; regions open and close by state; markers glow on their tiles.
+- [x] Editor "Test" opens the game with the draft map.
 
 ### Phase 3: missions as modules
 - [ ] One mission interface; markers start missions; main missions open regions.
