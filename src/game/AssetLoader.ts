@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { getAssetDescriptor } from './assetConfig';
 import type { AssetDescriptor } from './types';
 
@@ -47,11 +48,17 @@ class GameAssetLoader {
     const gltf = await this.cache.get(url);
     if (!gltf) return null;
 
-    const clonedScene = gltf.scene.clone(true) as THREE.Group;
+    // SkeletonUtils.clone gives each copy its own skeleton (a plain clone would leave
+    // rigged models like Pip sharing one set of bones).
+    const clonedScene = cloneSkinned(gltf.scene) as THREE.Group;
     clonedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
+      }
+      // Posed skinned parts can move outside their rest-pose bounds; never cull them.
+      if ((child as THREE.SkinnedMesh).isSkinnedMesh) {
+        child.frustumCulled = false;
       }
     });
 

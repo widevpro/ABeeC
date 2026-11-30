@@ -14,9 +14,11 @@ export const ASSET_REGISTRY: Record<string, AssetDescriptor> = {
   character_explorer: {
     key: 'character_explorer',
     category: 'characters',
-    // Pip. Source: assets-src/characters/pip.glb (Tripo, 2.5 MB), optimized to ~315 KB with
-    // gltf-transform (meshopt geometry, 512px WebP textures). The model is 1 unit tall with its
-    // feet at y=0 and faces +Z. Static (no clips): Character.tsx animates it procedurally.
+    // Pip, rigged. Source: assets-src/characters/pip-rigged.glb (Tripo auto-rig, Mixamo
+    // skeleton, 2.7 MB). Each part re-attached to one bone by
+    // assets-src/characters/reweight-pip.mjs, then optimized to ~410 KB with gltf-transform
+    // (meshopt geometry, 512px WebP textures). 1 unit tall, feet at y=0, faces +Z.
+    // No clips: src/game/pipRig.ts poses the bones in code (walk, jump, dance...).
     glbUrl: 'assets/characters/pip.glb',
     positionOffset: [0, 0, 0],
     rotationOffset: [0, 0, 0],

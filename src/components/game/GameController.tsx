@@ -173,6 +173,29 @@ const ZONE_D_DRAG_BOUNDS = {
   maxZ: -33.6,
 };
 
+// Creeks between the zones; Pip can only cross them on the bridge near x = 0.
+const CREEK_ZS = [-9.05, -16.15, -24.85, -33.2];
+const BRIDGE_HALF_WIDTH = 0.72;
+// Pip walks tap-to-move routes at the same pace as the joystick (world units / second).
+const PIP_WALK_SPEED = 4.2;
+
+/**
+ * Pip walks a route when it stays on land (or goes over a bridge) and jumps when it
+ * would cross water: the main pond (between the first meadow and Sunny Landing) or
+ * a creek away from its bridge.
+ */
+function routeCrossesWater(from: Vec3Tuple, to: Vec3Tuple): boolean {
+  if (from[2] > -6 !== to[2] > -6) return true;
+  for (const creekZ of CREEK_ZS) {
+    if ((from[2] - creekZ) * (to[2] - creekZ) < 0) {
+      const t = (creekZ - from[2]) / (to[2] - from[2]);
+      const x = THREE.MathUtils.lerp(from[0], to[0], t);
+      if (Math.abs(x) > BRIDGE_HALF_WIDTH) return true;
+    }
+  }
+  return false;
+}
+
 const BOT_BEACONS: Record<BotId, { pos: Vec3Tuple; cellId: string }> = {
   allie: { pos: [-1.08, 0.36, -14.2], cellId: 'hex-za-helper' },
   beeper: { pos: [-1.28, 0.36, -22.2], cellId: 'hex-zb-helper' },
@@ -355,6 +378,8 @@ export function GameController({
   const [hopRoute, setHopRoute] = useState<{
     from: Vec3Tuple;
     to: Vec3Tuple;
+    /** 'walk' = steps along the ground; 'hop' (default) = jump in an arc. */
+    style?: 'walk' | 'hop';
   } | null>(null);
   const [characterWorldPos, setCharacterWorldPos] = useState<Vec3Tuple>(
     level.level1.characterStartPosition,
@@ -596,7 +621,8 @@ export function GameController({
     ) => {
       const from = getCurrentPipPos();
       hopProgressRef.current = 0;
-      const nextRoute = { from, to };
+      const style: 'walk' | 'hop' = routeCrossesWater(from, to) ? 'hop' : 'walk';
+      const nextRoute = { from, to, style };
       hopRouteRef.current = nextRoute;
       charMoodRef.current = 'hopping';
       setHopRoute(nextRoute);
@@ -2270,7 +2296,16 @@ export function GameController({
       charMoodRef.current === 'hopping' &&
       activeHop
     ) {
-      hopProgressRef.current = Math.min(1, hopProgressRef.current + delta * 1.85);
+      let rate = 1.85;
+      if (activeHop.style === 'walk') {
+        const dist = Math.hypot(
+          activeHop.to[0] - activeHop.from[0],
+          activeHop.to[2] - activeHop.from[2],
+        );
+        // Constant walking pace; very long walks are capped at 3 s.
+        rate = Math.max(1 / 3, PIP_WALK_SPEED / Math.max(dist, 0.05));
+      }
+      hopProgressRef.current = Math.min(1, hopProgressRef.current + delta * rate);
       if (hopProgressRef.current >= 1) {
         const nextMood: CharacterMood =
           phase === 'zoneA_quest' || phase === 'zoneC_quest'
@@ -2367,13 +2402,12 @@ export function GameController({
           nextZ = THREE.MathUtils.clamp(nextZ, minZ, -6.7);
           nextY = 0.36;
 
-          const creekZs = [-9.05, -16.15, -24.85, -33.2];
-          for (const creekZ of creekZs) {
-            if (Math.abs(nextZ - creekZ) < 0.52 && Math.abs(nextX) > 0.72) {
+          for (const creekZ of CREEK_ZS) {
+            if (Math.abs(nextZ - creekZ) < 0.52 && Math.abs(nextX) > BRIDGE_HALF_WIDTH) {
               if (Math.abs(cur[2] - creekZ) >= 0.52) {
                 nextZ = cur[2] > creekZ ? creekZ + 0.52 : creekZ - 0.52;
               } else {
-                nextX = THREE.MathUtils.clamp(nextX, -0.72, 0.72);
+                nextX = THREE.MathUtils.clamp(nextX, -BRIDGE_HALF_WIDTH, BRIDGE_HALF_WIDTH);
               }
             }
           }
@@ -3404,6 +3438,7 @@ export function GameController({
           hopProgressRef={hopProgressRef}
           hopFrom={hopRoute?.from}
           hopTo={hopRoute?.to}
+          hopStyle={hopRoute?.style ?? 'hop'}
         />
       )}
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { AssetLoader, type LoadedModelInstance } from '../../game/AssetLoader';
+import { PipRig } from '../../game/pipRig';
 import type { CharacterMood, Vec3Tuple } from '../../game/types';
 
 interface CharacterProps {
@@ -13,6 +14,14 @@ interface CharacterProps {
   hopProgressRef?: React.MutableRefObject<number>;
   hopFrom?: Vec3Tuple;
   hopTo?: Vec3Tuple;
+  /** How Pip travels a hopFrom -> hopTo route: steps on the ground or a jump. */
+  hopStyle?: 'walk' | 'hop';
+}
+
+/** Turns `current` toward `target` (radians) along the shortest way, frame-rate independent. */
+function dampAngle(current: number, target: number, sharpness: number, delta: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * (1 - Math.exp(-sharpness * delta));
 }
 
 /**
@@ -28,6 +37,7 @@ export function Character({
   hopProgressRef,
   hopFrom,
   hopTo,
+  hopStyle = 'hop',
 }: CharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -37,6 +47,10 @@ export function Character({
   // Body of the GLB model (Pip): it has no animation clips, so it bobs, sways and leans
   // in code, mirroring the procedural toy's moods below.
   const glbBodyRef = useRef<THREE.Group>(null);
+  // Rigged Pip: bones posed in code every frame (walk steps, jump, dance...).
+  const rigRef = useRef<PipRig | null>(null);
+  const lastPosRef = useRef<THREE.Vector3 | null>(null);
+  const speedRef = useRef(0);
 
   const [glbInstance, setGlbInstance] = useState<LoadedModelInstance | null>(
     null,
@@ -51,6 +65,10 @@ export function Character({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    rigRef.current = glbInstance ? PipRig.create(glbInstance.scene) : null;
+  }, [glbInstance]);
 
   useEffect(() => {
     if (!glbInstance) return;
@@ -81,13 +99,17 @@ export function Character({
       const z = THREE.MathUtils.lerp(hopFrom[2], hopTo[2], p);
       const baseY = THREE.MathUtils.lerp(hopFrom[1], hopTo[1], p);
       const dist = Math.hypot(hopTo[0] - hopFrom[0], hopTo[2] - hopFrom[2]);
-      const arcHeight = Math.min(1.2, 0.32 + dist * 0.16);
+      const arcHeight =
+        hopStyle === 'walk' ? 0 : Math.min(1.2, 0.32 + dist * 0.16);
       const arcY = Math.sin(p * Math.PI) * arcHeight;
       rootRef.current.position.set(x, baseY + arcY, z);
       if (dist > 0.05) {
-        rootRef.current.rotation.y = Math.atan2(
-          hopTo[0] - hopFrom[0],
-          hopTo[2] - hopFrom[2],
+        const heading = Math.atan2(hopTo[0] - hopFrom[0], hopTo[2] - hopFrom[2]);
+        rootRef.current.rotation.y = dampAngle(
+          rootRef.current.rotation.y,
+          heading,
+          14,
+          delta,
         );
       }
     } else if (livePosRef?.current) {
@@ -113,7 +135,39 @@ export function Character({
       );
     }
 
+    // Ground speed from how far the root actually moved this frame (drives the steps).
+    const pos = rootRef.current.position;
+    if (lastPosRef.current && delta > 0) {
+      const moved = Math.hypot(
+        pos.x - lastPosRef.current.x,
+        pos.z - lastPosRef.current.z,
+      );
+      const instant = moved > 2 ? 0 : moved / delta; // ignore teleports
+      speedRef.current = THREE.MathUtils.damp(speedRef.current, instant, 12, delta);
+      lastPosRef.current.copy(pos);
+    } else {
+      lastPosRef.current = pos.clone();
+    }
+
     const glbBody = glbBodyRef.current;
+    const rig = rigRef.current;
+    if (glbBody && rig) {
+      const jumping = mood === 'hopping' && hopStyle === 'hop' && !!hopFrom && !!hopTo;
+      rig.update({
+        mood,
+        time: t,
+        delta: Math.min(delta, 0.05),
+        speed: speedRef.current,
+        walking:
+          mood === 'walking' || (mood === 'hopping' && hopStyle === 'walk'),
+        hopProgress: jumping
+          ? THREE.MathUtils.clamp(hopProgressRef?.current ?? 0, 0, 1)
+          : null,
+      });
+      glbBody.rotation.set(0, 0, 0);
+      glbBody.position.y = rig.bodyOffsetY;
+      return;
+    }
     if (glbBody) {
       let y = Math.sin(t * 2.6) * 0.03;
       let rotY = Math.sin(t * 1.2) * 0.12;
