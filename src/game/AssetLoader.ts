@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { getAssetDescriptor } from './assetConfig';
 import type { AssetDescriptor } from './types';
 
@@ -10,8 +11,18 @@ export interface LoadedModelInstance {
   descriptor: AssetDescriptor;
 }
 
+/**
+ * Turns a registry path ('assets/characters/pip.glb') into a URL that works under the
+ * game's sub-path in production (play.widev.pro/abc/) and at '/' locally.
+ */
+function resolveAssetUrl(glbUrl: string): string {
+  if (/^(https?:|blob:|data:)/.test(glbUrl)) return glbUrl;
+  return `${import.meta.env.BASE_URL}${glbUrl.replace(/^\/+/, '')}`;
+}
+
 class GameAssetLoader {
-  private loader = new GLTFLoader();
+  // Optimized models use meshopt geometry compression (decoder ships with three.js).
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private cache = new Map<string, Promise<GLTF | null>>();
 
   public async loadGLTF(assetKey: string): Promise<LoadedModelInstance | null> {
@@ -20,7 +31,7 @@ class GameAssetLoader {
       return null;
     }
 
-    const url = descriptor.glbUrl;
+    const url = resolveAssetUrl(descriptor.glbUrl);
     if (!this.cache.has(url)) {
       const promise = new Promise<GLTF | null>((resolve) => {
         this.loader.load(

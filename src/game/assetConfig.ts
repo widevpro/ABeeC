@@ -14,10 +14,13 @@ export const ASSET_REGISTRY: Record<string, AssetDescriptor> = {
   character_explorer: {
     key: 'character_explorer',
     category: 'characters',
-    glbUrl: null, // Drop-in path: '/assets/characters/explorer.glb'
+    // Pip. Source: assets-src/characters/pip.glb (Tripo, 2.5 MB), optimized to ~315 KB with
+    // gltf-transform (meshopt geometry, 512px WebP textures). The model is 1 unit tall with its
+    // feet at y=0 and faces +Z. Static (no clips): Character.tsx animates it procedurally.
+    glbUrl: 'assets/characters/pip.glb',
     positionOffset: [0, 0, 0],
     rotationOffset: [0, 0, 0],
-    scale: [1, 1, 1],
+    scale: [1.5, 1.5, 1.5],
     animations: {
       idle: 'Idle',
       jump: 'Jump',

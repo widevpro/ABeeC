@@ -34,6 +34,9 @@ export function Character({
   const leftArmRef = useRef<THREE.Mesh>(null);
   const rightArmRef = useRef<THREE.Mesh>(null);
   const headRef = useRef<THREE.Group>(null);
+  // Body of the GLB model (Pip): it has no animation clips, so it bobs, sways and leans
+  // in code, mirroring the procedural toy's moods below.
+  const glbBodyRef = useRef<THREE.Group>(null);
 
   const [glbInstance, setGlbInstance] = useState<LoadedModelInstance | null>(
     null,
@@ -110,6 +113,43 @@ export function Character({
       );
     }
 
+    const glbBody = glbBodyRef.current;
+    if (glbBody) {
+      let y = Math.sin(t * 2.6) * 0.03;
+      let rotY = Math.sin(t * 1.2) * 0.12;
+      let rotZ = 0;
+      let rotX = 0;
+      if (mood === 'dancing') {
+        y = Math.abs(Math.sin(t * 7.5)) * 0.28;
+        rotY = Math.sin(t * 3.8) * 0.55;
+        rotZ = Math.sin(t * 7.5) * 0.12;
+      } else if (mood === 'walking') {
+        y = Math.abs(Math.sin(t * 12)) * 0.1;
+        rotY = Math.sin(t * 12) * 0.08;
+        rotZ = Math.sin(t * 12) * 0.07;
+        rotX = 0.08;
+      } else if (mood === 'excited') {
+        y = Math.abs(Math.sin(t * 9)) * 0.2;
+        rotY = 0;
+        rotZ = Math.sin(t * 9) * 0.08;
+      } else if (mood === 'bumping') {
+        y = Math.abs(Math.sin(t * 11)) * 0.15;
+        rotY = 0;
+        rotZ = Math.sin(t * 14) * 0.2;
+      } else if (mood === 'sailing') {
+        y = Math.sin(t * 3.2) * 0.04;
+        rotY = 0;
+        rotZ = Math.sin(t * 2.2) * 0.06;
+      } else if (mood === 'hopping') {
+        y = 0;
+        rotY = 0;
+        rotX = 0.12;
+      }
+      glbBody.position.y = y;
+      glbBody.rotation.set(rotX, rotY, rotZ);
+      return;
+    }
+
     if (!bodyRef.current || !leftArmRef.current || !rightArmRef.current || !headRef.current) {
       return;
     }
@@ -166,7 +206,19 @@ export function Character({
   if (glbInstance) {
     return (
       <group ref={rootRef}>
-        <primitive object={glbInstance.scene} />
+        {/* Grounded contact shadow beneath Pip */}
+        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.42, 18]} />
+          <meshBasicMaterial
+            color="#0c1a28"
+            transparent
+            opacity={0.32}
+            depthWrite={false}
+          />
+        </mesh>
+        <group ref={glbBodyRef}>
+          <primitive object={glbInstance.scene} />
+        </group>
       </group>
     );
   }
